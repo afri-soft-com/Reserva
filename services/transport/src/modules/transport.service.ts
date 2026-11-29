@@ -250,7 +250,8 @@ function validerChampsTrajet(input: SaisieTrajet, complet: boolean) {
   if (complet && !input.heureDepart) throw new ErreurValidation("Heure de départ invalide (HH:MM)");
 }
 
-export async function creerTrajetAdmin(input: SaisieTrajet) {
+/** Valide une saisie complète et retourne les valeurs communes à un ou plusieurs départs. */
+async function preparerTrajet(input: SaisieTrajet) {
   validerChampsTrajet(input, true);
   const duree = Math.round(Number(input.dureeMinutes));
   const prix = Number(input.prix);
@@ -262,19 +263,88 @@ export async function creerTrajetAdmin(input: SaisieTrajet) {
     lignePour(input.origine!.trim(), input.destination!.trim()),
     operateurPour(input.operateurNom!),
   ]);
+  return {
+    ligneId: ligne.id,
+    operateurId: operateur.id,
+    heureDepart: input.heureDepart!,
+    dureeMinutes: duree,
+    prix,
+    placesTotales: places,
+    confort: (input.confort || "STANDARD").trim().toUpperCase() || "STANDARD",
+  };
+}
+
+export async function creerTrajetAdmin(input: SaisieTrajet) {
+  const commun = await preparerTrajet(input);
   return prisma.trajet.create({
-    data: {
-      ligneId: ligne.id,
-      operateurId: operateur.id,
-      dateDepart: input.dateDepart!,
-      heureDepart: input.heureDepart!,
-      dureeMinutes: duree,
-      prix,
-      placesTotales: places,
-      confort: (input.confort || "STANDARD").trim().toUpperCase() || "STANDARD",
-    },
+    data: { ...commun, dateDepart: input.dateDepart! },
     include: { operateur: true, ligne: true },
   });
+}
+
+/** Au-delà, l'horaire est à reprogrammer (évite des milliers de départs d'un coup). */
+export const HORIZON_RECURRENCE_JOURS = 180;
+
+export type SaisieRecurrence = SaisieTrajet & {
+  /** Jours de la semaine : 0 = dimanche … 6 = samedi. */
+  joursSemaine?: number[];
+  /** Dernier jour inclus (AAAA-MM-JJ). */
+  dateFin?: string;
+};
+
+/** Dates (AAAA-MM-JJ) entre debut et fin incluses dont le jour de semaine est demandé. */
+export function datesRecurrence(debut: string, fin: string, joursSemaine: number[]): string[] {
+  if (!jourTrajetValide(debut)) throw new ErreurValidation("Date de départ invalide");
+  if (!jourTrajetValide(fin)) throw new ErreurValidation("Date de fin invalide");
+  const jours = new Set(joursSemaine.filter((j) => Number.isInteger(j) && j >= 0 && j <= 6));
+  if (jours.size === 0) throw new ErreurValidation("Choisissez au moins un jour de la semaine");
+  const curseur = new Date(`${debut}T00:00:00Z`);
+  const limite = new Date(`${fin}T00:00:00Z`);
+  if (limite < curseur) throw new ErreurValidation("La date de fin doit suivre la date de départ");
+  const ecart = Math.round((limite.getTime() - curseur.getTime()) / 86_400_000);
+  if (ecart >= HORIZON_RECURRENCE_JOURS) {
+    throw new ErreurValidation(`Programmez au plus ${HORIZON_RECURRENCE_JOURS} jours à la fois`);
+  }
+  const dates: string[] = [];
+  while (curseur <= limite) {
+    if (jours.has(curseur.getUTCDay())) dates.push(curseur.toISOString().slice(0, 10));
+    curseur.setUTCDate(curseur.getUTCDate() + 1);
+  }
+  return dates;
+}
+
+/**
+ * Crée le même départ (opérateur, ligne, heure) sur chaque jour choisi entre dateDepart et
+ * dateFin. Un départ déjà présent à la même date et à la même heure est laissé tel quel
+ * (ventes conservées) : relancer la programmation ne crée pas de doublon.
+ */
+export async function creerTrajetsRecurrentsAdmin(input: SaisieRecurrence) {
+  validerChampsTrajet(input, true);
+  const dates = datesRecurrence(input.dateDepart!, input.dateFin ?? "", input.joursSemaine ?? []);
+  const commun = await preparerTrajet(input);
+  if (dates.length === 0) {
+    return { crees: 0, dejaProgrammes: 0, premier: null, dernier: null };
+  }
+  const existants = await prisma.trajet.findMany({
+    where: {
+      ligneId: commun.ligneId,
+      operateurId: commun.operateurId,
+      heureDepart: commun.heureDepart,
+      dateDepart: { in: dates },
+    },
+    select: { dateDepart: true },
+  });
+  const pris = new Set(existants.map((t) => t.dateDepart));
+  const nouvelles = dates.filter((d) => !pris.has(d));
+  if (nouvelles.length > 0) {
+    await prisma.trajet.createMany({ data: nouvelles.map((dateDepart) => ({ ...commun, dateDepart })) });
+  }
+  return {
+    crees: nouvelles.length,
+    dejaProgrammes: dates.length - nouvelles.length,
+    premier: dates[0],
+    dernier: dates[dates.length - 1],
+  };
 }
 
 export async function modifierTrajetAdmin(id: string, input: SaisieTrajet) {

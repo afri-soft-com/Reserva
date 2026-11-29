@@ -37,6 +37,21 @@ export async function creerTrajetAdmin(input: SaisieTrajetAdmin) {
   return data.donnees;
 }
 
+export type ResultatRecurrence = {
+  crees: number;
+  dejaProgrammes: number;
+  premier: string | null;
+  dernier: string | null;
+};
+
+/** joursSemaine : 0 = dimanche … 6 = samedi ; dateFin incluse (180 jours au plus). */
+export async function creerTrajetsRecurrentsAdmin(
+  input: SaisieTrajetAdmin & { joursSemaine: number[]; dateFin: string },
+): Promise<ResultatRecurrence> {
+  const { data } = await clientApi.post("/transport/trajets/recurrents", input);
+  return data.donnees;
+}
+
 export async function modifierTrajetAdmin(id: string, input: Partial<SaisieTrajetAdmin>) {
   const { data } = await clientApi.patch(`/transport/trajets/${id}`, input);
   return data.donnees;
