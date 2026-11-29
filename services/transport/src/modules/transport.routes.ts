@@ -53,6 +53,10 @@ routesTransport.post("/trajets", authentifier, exigerRole("ADMIN"), asyncHandler
   envoyerSucces(res, await transport.creerTrajetAdmin(req.body), 201);
 }));
 
+routesTransport.post("/trajets/recurrents", authentifier, exigerRole("ADMIN"), asyncHandler(async (req, res) => {
+  envoyerSucces(res, await transport.creerTrajetsRecurrentsAdmin(req.body), 201);
+}));
+
 routesTransport.patch("/trajets/:id", authentifier, exigerRole("ADMIN"), asyncHandler(async (req, res) => {
   envoyerSucces(res, await transport.modifierTrajetAdmin(req.params.id, req.body));
 }));

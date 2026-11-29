@@ -8,6 +8,7 @@ import { extraireMessageErreur } from "../../../lib/api-client";
 import { listerVillesAdmin } from "../../../lib/api-admin";
 import {
   creerTrajetAdmin,
+  creerTrajetsRecurrentsAdmin,
   listerTrajetsAdmin,
   listerVillesTransport,
   modifierTrajetAdmin,
@@ -32,6 +33,29 @@ const FORMULAIRE_VIDE = {
   placesTotales: "40",
   confort: "STANDARD",
 };
+
+/** Ordre d'affichage lundi → dimanche ; valeur = getDay() (0 = dimanche). */
+const JOURS_SEMAINE = [
+  { valeur: 1, court: "Lun" },
+  { valeur: 2, court: "Mar" },
+  { valeur: 3, court: "Mer" },
+  { valeur: 4, court: "Jeu" },
+  { valeur: 5, court: "Ven" },
+  { valeur: 6, court: "Sam" },
+  { valeur: 0, court: "Dim" },
+];
+const TOUS_LES_JOURS = JOURS_SEMAINE.map((j) => j.valeur);
+const HORIZON_MAX_JOURS = 180;
+
+function datePlus(jour: string, jours: number) {
+  const d = new Date(`${jour}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + jours);
+  return d.toISOString().slice(0, 10);
+}
+
+function formaterJourCourt(jour: string) {
+  return new Date(`${jour}T00:00:00Z`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", timeZone: "UTC" });
+}
 
 type TrajetVue = {
   id: string;
@@ -77,6 +101,9 @@ export default function PageAdminTransport() {
   const [enregistrement, setEnregistrement] = useState(false);
   const [editionId, setEditionId] = useState<string | null>(null);
   const [form, setForm] = useState(FORMULAIRE_VIDE);
+  const [repeter, setRepeter] = useState(false);
+  const [joursSemaine, setJoursSemaine] = useState<number[]>(TOUS_LES_JOURS);
+  const [dateFin, setDateFin] = useState(aujourdhuiPlus(30));
 
   useEffect(() => {
     Promise.all([
@@ -108,7 +135,26 @@ export default function PageAdminTransport() {
     setForm((actuel) => ({ ...actuel, [cle]: valeur }));
   }
 
+  function basculerJour(valeur: number) {
+    setJoursSemaine((actuels) =>
+      actuels.includes(valeur) ? actuels.filter((j) => j !== valeur) : [...actuels, valeur],
+    );
+  }
+
+  /** Nombre de départs que la programmation créera (aperçu, sans les doublons). */
+  const nombreDeparts = useMemo(() => {
+    if (!repeter || !form.dateDepart || !dateFin || dateFin < form.dateDepart) return 0;
+    let n = 0;
+    for (let jour = form.dateDepart; jour <= dateFin; jour = datePlus(jour, 1)) {
+      if (joursSemaine.includes(new Date(`${jour}T00:00:00Z`).getUTCDay())) n += 1;
+    }
+    return n;
+  }, [repeter, form.dateDepart, dateFin, joursSemaine]);
+
+  const finMax = form.dateDepart ? datePlus(form.dateDepart, HORIZON_MAX_JOURS - 1) : undefined;
+
   function editer(trajet: TrajetVue) {
+    setRepeter(false);
     setEditionId(trajet.id);
     setForm({
       operateurNom: trajet.operateurNom,
@@ -142,9 +188,21 @@ export default function PageAdminTransport() {
     };
     setEnregistrement(true);
     try {
-      if (editionId) await modifierTrajetAdmin(editionId, saisie);
-      else await creerTrajetAdmin(saisie);
-      toastSucces(editionId ? "Trajet mis à jour" : "Trajet créé");
+      if (!editionId && repeter) {
+        const r = await creerTrajetsRecurrentsAdmin({ ...saisie, joursSemaine, dateFin });
+        const doublons = r.dejaProgrammes > 0 ? ` (${r.dejaProgrammes} déjà programmé${r.dejaProgrammes > 1 ? "s" : ""})` : "";
+        toastSucces(
+          r.crees > 0 && r.premier && r.dernier
+            ? `${r.crees} départ${r.crees > 1 ? "s" : ""} créé${r.crees > 1 ? "s" : ""} du ${formaterJourCourt(r.premier)} au ${formaterJourCourt(r.dernier)}${doublons}`
+            : `Aucun nouveau départ${doublons}`,
+        );
+      } else if (editionId) {
+        await modifierTrajetAdmin(editionId, saisie);
+        toastSucces("Trajet mis à jour");
+      } else {
+        await creerTrajetAdmin(saisie);
+        toastSucces("Trajet créé");
+      }
       setEditionId(null);
       setOrigine(saisie.origine);
       setDestination(saisie.destination);
@@ -201,8 +259,58 @@ export default function PageAdminTransport() {
             <option value="VIP">VIP</option>
           </select>
         </div>
+        {!editionId && (
+          <div className="mt-3 rounded-champ border border-gray-200 p-3">
+            <label className="flex items-center gap-2 text-sm font-medium text-gray-900">
+              <input type="checkbox" checked={repeter} onChange={(e) => setRepeter(e.target.checked)} />
+              Répéter ce départ (horaire régulier)
+            </label>
+            {repeter && (
+              <div className="mt-3 space-y-3">
+                <div className="flex flex-wrap gap-2">
+                  {JOURS_SEMAINE.map((j) => {
+                    const actif = joursSemaine.includes(j.valeur);
+                    return (
+                      <button
+                        key={j.valeur}
+                        type="button"
+                        aria-pressed={actif}
+                        onClick={() => basculerJour(j.valeur)}
+                        className={`h-9 min-w-[48px] rounded-full border px-3 text-sm ${actif ? "border-primaire bg-primaire text-white" : "border-gray-300 bg-white text-gray-700"}`}
+                      >
+                        {j.court}
+                      </button>
+                    );
+                  })}
+                  <button type="button" onClick={() => setJoursSemaine(TOUS_LES_JOURS)} className="h-9 px-2 text-sm text-primaire underline">
+                    Tous les jours
+                  </button>
+                  <button type="button" onClick={() => setJoursSemaine([1, 2, 3, 4, 5])} className="h-9 px-2 text-sm text-primaire underline">
+                    Lun–ven
+                  </button>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-sm text-gray-700">
+                  <span>Du {form.dateDepart ? formaterJourCourt(form.dateDepart) : "—"} jusqu&apos;au</span>
+                  <input
+                    type="date"
+                    value={dateFin}
+                    min={form.dateDepart}
+                    max={finMax}
+                    onChange={(e) => setDateFin(e.target.value)}
+                    className="h-10 rounded-champ border px-3 text-sm"
+                  />
+                  <span className="text-gray-500">
+                    → {nombreDeparts} départ{nombreDeparts > 1 ? "s" : ""} ({HORIZON_MAX_JOURS} jours au plus ; les départs déjà programmés sont ignorés)
+                  </span>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
         <div className="mt-3 flex gap-2">
-          <Bouton onClick={enregistrer} chargement={enregistrement}>{editionId ? "Enregistrer" : "Créer"}</Bouton>
+          <Bouton onClick={enregistrer} chargement={enregistrement}>
+            {editionId ? "Enregistrer" : repeter ? `Programmer ${nombreDeparts} départ${nombreDeparts > 1 ? "s" : ""}` : "Créer"}
+          </Bouton>
           {editionId && (
             <Bouton variante="fantome" onClick={() => { setEditionId(null); setForm({ ...FORMULAIRE_VIDE, dateDepart: date, origine, destination }); }}>
               Annuler

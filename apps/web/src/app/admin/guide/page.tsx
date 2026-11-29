@@ -97,7 +97,7 @@ const SECTIONS: Section[] = [
       {
         href: "/admin/transport",
         titre: "Transport",
-        texte: "Trajets de bus (origine, destination, classe) : modifier ou désactiver.",
+        texte: "Trajets de bus (origine, destination, classe) : créer, modifier ou désactiver. « Répéter ce départ » programme le même horaire sur les jours choisis (tous les jours, lun–ven…) jusqu’à 180 jours ; les départs déjà programmés sont ignorés.",
       },
       {
         href: "/admin/categories",
