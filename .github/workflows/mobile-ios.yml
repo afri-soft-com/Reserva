@@ -11,7 +11,7 @@ on:
       api_url:
         description: "API_URL embarquée (ex: https://api.reserva.cd/api)"
         required: false
-        default: "https://reserva-gateway.onrender.com/api"
+        default: "https://reserva-api.afri-soft.com/api"
   pull_request:
     paths:
       - "apps/mobile_flutter/**"

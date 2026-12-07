@@ -7,7 +7,7 @@
  *
  * Env: GATEWAY_URL, SMOKE_ADMIN_PHONE, SMOKE_ADMIN_PIN
  */
-const gateway = (process.env.GATEWAY_URL || "https://reserva-gateway.onrender.com/api").replace(/\/$/, "");
+const gateway = (process.env.GATEWAY_URL || "https://reserva-api.afri-soft.com/api").replace(/\/$/, "");
 const phone = process.env.SMOKE_ADMIN_PHONE || "+243900000001";
 const pin = process.env.SMOKE_ADMIN_PIN || "1234";
 

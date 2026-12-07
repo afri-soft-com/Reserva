@@ -26,7 +26,7 @@ import { fileURLToPath } from "node:url";
 import { assertConfigBannieres, cmpVer } from "./lib/assert-bannieres-maj.mjs";
 
 const racine = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const gateway = (process.env.GATEWAY_URL || "https://reserva-gateway.onrender.com/api").replace(/\/$/, "");
+const gateway = (process.env.GATEWAY_URL || "https://reserva-api.afri-soft.com/api").replace(/\/$/, "");
 
 function arg(name, def) {
   const hit = process.argv.find((a) => a.startsWith(`--${name}=`));

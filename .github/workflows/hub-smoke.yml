@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       gateway_url:
-        description: "GATEWAY_URL (ex: https://reserva-gateway.onrender.com/api)"
+        description: "GATEWAY_URL (ex: https://reserva-api.afri-soft.com/api)"
         required: false
-        default: "https://reserva-gateway.onrender.com/api"
+        default: "https://reserva-api.afri-soft.com/api"
 
 concurrency:
   group: hub-smoke-${{ github.repository }}

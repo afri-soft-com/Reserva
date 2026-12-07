@@ -8,7 +8,7 @@ import '../../app_flavor.dart';
 class ManuelUtilisateurScreen extends StatelessWidget {
   const ManuelUtilisateurScreen({super.key});
 
-  static const urlSupport = 'https://reserva-web-b9au.onrender.com/support';
+  static const urlSupport = 'https://reserva.afri-soft.com/support';
 
   @override
   Widget build(BuildContext context) {

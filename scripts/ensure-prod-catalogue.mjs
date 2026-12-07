@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 
 const API = "https://api.render.com/v1";
 const key = process.env.RENDER_API_KEY;
-const gateway = (process.env.GATEWAY_URL || "https://reserva-gateway.onrender.com/api").replace(/\/$/, "");
+const gateway = (process.env.GATEWAY_URL || "https://reserva-api.afri-soft.com/api").replace(/\/$/, "");
 const racine = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 
 if (!key) {

@@ -21,7 +21,7 @@ import { fileURLToPath } from "node:url";
 import { assertConfigBannieres, cmpVer } from "./lib/assert-bannieres-maj.mjs";
 
 const racine = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const gateway = (process.env.GATEWAY_URL || "https://reserva-gateway.onrender.com/api").replace(/\/$/, "");
+const gateway = (process.env.GATEWAY_URL || "https://reserva-api.afri-soft.com/api").replace(/\/$/, "");
 const RENDER_API = "https://api.render.com/v1";
 
 const bumpMinSoft = process.argv.includes("--bump-min-soft");
