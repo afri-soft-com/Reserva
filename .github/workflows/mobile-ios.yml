@@ -11,7 +11,7 @@ on:
       api_url:
         description: "API_URL embarquée (ex: https://api.reserva.cd/api)"
         required: false
-        default: "https://reserva-gateway.onrender.com/api"
+        default: "https://reserva-api.afri-soft.com/api"
   pull_request:
     paths:
       - "apps/mobile_flutter/**"
@@ -33,6 +33,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: "3.32.6"
           cache: true
       - run: flutter pub get
       - run: flutter analyze lib/
@@ -40,7 +41,7 @@ jobs:
   build-ios:
     name: Build iOS (macOS GitHub)
     needs: analyze
-    runs-on: macos-14
+    runs-on: macos-26
     defaults:
       run:
         working-directory: apps/mobile_flutter
@@ -50,6 +51,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: "3.32.6"
           cache: true
 
       - name: Flutter pub get

@@ -12,9 +12,12 @@ if (!raw) {
   process.exit(1);
 }
 
-if (/reserva-web|onrender\.com\/?$/i.test(raw) && !/gateway/i.test(raw)) {
+if (
+  (/reserva-web|onrender\.com\/?$/i.test(raw) && !/gateway/i.test(raw)) ||
+  /\/\/reserva\.afri-soft\.com/i.test(raw)
+) {
   console.error(`✗ API_URL semble pointer vers le front web, pas la gateway: ${raw}`);
-  console.error("  Attendu: https://reserva-gateway.onrender.com/api");
+  console.error("  Attendu: https://reserva-api.afri-soft.com/api");
   process.exit(1);
 }
 

@@ -13,7 +13,7 @@ import { spawnSync } from "node:child_process";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-const gateway = (process.env.GATEWAY_URL || "https://reserva-gateway.onrender.com/api").replace(/\/$/, "");
+const gateway = (process.env.GATEWAY_URL || "https://reserva-api.afri-soft.com/api").replace(/\/$/, "");
 const phone = process.env.SMOKE_ADMIN_PHONE || "+243900000001";
 const pin = process.env.SMOKE_ADMIN_PIN || "1234";
 const keepSeedAccounts = process.env.KEEP_SEED_ACCOUNTS === "1";

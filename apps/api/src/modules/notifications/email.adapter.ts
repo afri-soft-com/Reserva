@@ -203,7 +203,7 @@ export function contenuActivationEmail(code: string, minutes: number) {
     "Si vous n'êtes pas à l'origine de cette demande, ignorez ce message.",
     "",
     "L'équipe RESERVA / AfriSoft",
-    "https://reserva-web-b9au.onrender.com/support",
+    "https://reserva.afri-soft.com/support",
   ].join("\n");
   const html =
     "<p>Bonjour,</p>" +
@@ -211,7 +211,7 @@ export function contenuActivationEmail(code: string, minutes: number) {
     `<p style="font-size:28px;font-weight:700;letter-spacing:6px">${code}</p>` +
     `<p>Saisissez-le dans l'application RESERVA Pro pour ouvrir votre espace. Il reste valable ${minutes} minutes.</p>` +
     '<p style="color:#666">Si vous n\'êtes pas à l\'origine de cette demande, ignorez ce message.</p>' +
-    '<p>L\'équipe RESERVA / AfriSoft<br/><a href="https://reserva-web-b9au.onrender.com/support">Aide et support</a></p>';
+    '<p>L\'équipe RESERVA / AfriSoft<br/><a href="https://reserva.afri-soft.com/support">Aide et support</a></p>';
   return { sujet: OBJET_ACTIVATION_PRO, texte, html };
 }
 
