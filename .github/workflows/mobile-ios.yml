@@ -33,6 +33,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: "3.32.6"
           cache: true
       - run: flutter pub get
       - run: flutter analyze lib/
@@ -50,6 +51,7 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: "3.32.6"
           cache: true
 
       - name: Flutter pub get
