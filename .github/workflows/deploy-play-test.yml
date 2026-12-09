@@ -13,8 +13,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  # versionCode Play : doit dépasser le dernier envoyé (production 166)
-  VERSION_CODE: "173"
+  # Le versionCode est calculé à chaque envoi : plus haut code présent sur Play (Client + Pro) + 1.
   PLAY_TRACK: alpha
 
 jobs:
@@ -37,6 +36,21 @@ jobs:
           cache: true
       - name: Flutter pub get
         run: flutter pub get
+      - name: Setup Ruby / Fastlane
+        uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.2"
+          working-directory: apps/mobile_flutter/android
+      - name: Prochain versionCode libre sur Play
+        working-directory: apps/mobile_flutter/android
+        env:
+          PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+        run: |
+          set -euo pipefail
+          echo "$PLAY_SERVICE_ACCOUNT_JSON" > play-service-account.json
+          gem install fastlane --no-document
+          fastlane next_version_code
+          echo "VERSION_CODE=$(cat version_code.txt)" >> "$GITHUB_ENV"
       - name: Inject versionCode
         run: |
           ruby -e "
@@ -111,12 +125,6 @@ jobs:
             --dart-define=API_URL="$API_URL" \
             --dart-define=GOOGLE_SERVER_CLIENT_ID="$WEB_GID" \
             --dart-define=SENTRY_DSN="${SENTRY_DSN:-}"
-      - name: Setup Ruby / Fastlane
-        uses: ruby/setup-ruby@v1
-        with:
-          ruby-version: "3.2"
-          bundler-cache: true
-          working-directory: apps/mobile_flutter/android
       - name: Upload Play (piste de test)
         working-directory: apps/mobile_flutter/android
         env:
