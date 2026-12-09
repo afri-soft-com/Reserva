@@ -202,7 +202,7 @@ jobs:
           fi
       - name: Build IPA Client + Pro
         env:
-          API_URL: ${{ secrets.API_URL_PROD }}
+          API_URL: https://reserva-api.afri-soft.com/api
           GOOGLE_SERVER_CLIENT_ID: ${{ secrets.GOOGLE_SERVER_CLIENT_ID }}
           # Suivi des plantages (optionnel) : secret vide = désactivé.
           SENTRY_DSN: ${{ secrets.SENTRY_DSN_MOBILE }}
@@ -270,9 +270,8 @@ jobs:
           npm run promote:bannieres-store -- --canaux=client,pro
           npm run sync:app-versions -- --canaux=mobile --verify-only
         env:
-          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          GATEWAY_URL: https://reserva-api.afri-soft.com/api
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           SMOKE_ADMIN_PHONE: ${{ secrets.SMOKE_ADMIN_PHONE }}
           SMOKE_ADMIN_PIN: ${{ secrets.SMOKE_ADMIN_PIN }}
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
 
