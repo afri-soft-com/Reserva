@@ -26,6 +26,28 @@ platform :android do
       envoyer_play(package_name, aab, track, "completed", false, true)
     end
   end
+
+  desc "Écrit dans version_code.txt le prochain versionCode libre : plus haut code de toutes les pistes (Client + Pro) + 1"
+  lane :next_version_code do
+    codes = []
+    %w[com.reserva.client com.reserva.pro].each do |package_name|
+      %w[production beta alpha internal].each do |track|
+        begin
+          codes.concat(google_play_track_version_codes(
+            package_name: package_name,
+            track: track,
+            json_key: "play-service-account.json"
+          ))
+        rescue StandardError => e
+          UI.important("Pas de code lu pour #{package_name} / #{track} : #{e.message}")
+        end
+      end
+    end
+    UI.user_error!("Aucun versionCode lu sur Play") if codes.empty?
+    suivant = codes.map(&:to_i).max + 1
+    File.write(File.expand_path("../version_code.txt", __dir__), suivant.to_s)
+    UI.success("Prochain versionCode : #{suivant}")
+  end
 end
 
 def publier_production(package_name, aab)

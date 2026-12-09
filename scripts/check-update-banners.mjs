@@ -273,18 +273,20 @@ mustInclude(
 );
 {
   const ci = read(".github/workflows/ci-cd.yml");
-  for (const plateforme of ["android", "ios"]) {
-    const attendu = `promote:bannieres-store -- --canaux=client,pro --plateforme=${plateforme} --build=\${{ github.run_number }}`;
+  // La build promue doit être celle injectée dans le binaire :
+  // Android = versionCode calculé depuis Play (env.VERSION_CODE), iOS = github.run_number.
+  const builds = { android: "env.VERSION_CODE", ios: "github.run_number" };
+  for (const [plateforme, expr] of Object.entries(builds)) {
+    const attendu = `promote:bannieres-store -- --canaux=client,pro --plateforme=${plateforme} --build=\${{ ${expr} }}`;
     if (!ci.includes(attendu)) {
       throw new Error(`[build-ci] ci-cd.yml doit lancer « ${attendu} » après l'upload store`);
     }
+    const injection = `version: \\\\1+\${{ ${expr} }}`;
+    if (!ci.includes(injection)) {
+      throw new Error(`[build-ci] ci-cd.yml doit injecter ${expr} comme build ${plateforme}`);
+    }
   }
-  // La build promue doit être celle injectée dans le binaire.
-  const injections = ci.match(/version: \\\\1\+\$\{\{ github\.run_number \}\}/g) || [];
-  if (injections.length < 2) {
-    throw new Error("[build-ci] ci-cd.yml doit injecter github.run_number comme build Android ET iOS");
-  }
-  console.log("  ✓ build-ci: promotion build android + ios = github.run_number");
+  console.log("  ✓ build-ci: build promue = build injectée (android: env.VERSION_CODE, ios: github.run_number)");
 }
 
 mustMatch("apps/mobile_flutter/pubspec.yaml", /^version:\s*\d+\.\d+\.\d+/m, "pubspec-version");
