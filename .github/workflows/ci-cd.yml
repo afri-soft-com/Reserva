@@ -1,6 +1,8 @@
 name: CI/CD
 
-# Qualité → sécurité → régression → mobile → Render → wait → smoke prod → stores
+# Qualité → sécurité → régression → mobile → smoke prod (Hetzner)
+# Stores : uniquement à la demande (Run workflow → deploy_stores = true), jamais à chaque fusion.
+# Le serveur Hetzner est déployé à part ; Render n'héberge plus Reserva.
 # Dépôt prod : afri-soft-com/Reserva (branche main)
 
 on:
@@ -9,6 +11,11 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      deploy_stores:
+        description: "Publier sur Play (production) et App Store (soumission) après le smoke prod"
+        type: boolean
+        default: false
 
 concurrency:
   group: cicd-${{ github.repository }}-${{ github.ref }}
@@ -16,6 +23,8 @@ concurrency:
 
 env:
   NODE_VERSION: "22"
+  # API de production (Hetzner)
+  PROD_API_URL: https://reserva-api.afri-soft.com/api
 
 jobs:
   quality:
@@ -248,126 +257,10 @@ jobs:
       - name: flutter test
         run: flutter test
 
-  deploy-render:
-    name: Déployer Render
-    needs: [quality, security, regression, mobile-quality]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    concurrency:
-      group: deploy-prod
-      cancel-in-progress: false
-    outputs:
-      skip_render: ${{ steps.detect.outputs.skip_render }}
-    steps:
-      - uses: actions/checkout@v5
-        with:
-          fetch-depth: 0
-      - name: Détecter si Render est nécessaire
-        id: detect
-        run: |
-          set -euo pipefail
-          BEFORE="${{ github.event.before }}"
-          if [ -z "${BEFORE:-}" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
-            echo "skip_render=false" >> "$GITHUB_OUTPUT"
-            echo "→ Premier push / before inconnu — Render requis"
-            exit 0
-          fi
-          # Changement mobile/docs/CI stores seuls → ne pas redéployer l'API
-          # (évite blip gateway qui fait « casser » les bannières MAJ côté apps).
-          if git diff --name-only "$BEFORE" "${{ github.sha }}" \
-            | grep -qE '^(apps/api/|apps/web/|packages/|scripts/(migrate|sync-app|set-app|lib/publier|ensure-prod)|package\.json|package-lock\.json)'; then
-            echo "skip_render=false" >> "$GITHUB_OUTPUT"
-            echo "→ Changements backend/web — Render requis"
-          else
-            echo "skip_render=true" >> "$GITHUB_OUTPUT"
-            echo "→ Uniquement mobile/CI hors API — skip Render (seuils bannières inchangés)"
-          fi
-      - name: Trigger Render deploys (API)
-        if: steps.detect.outputs.skip_render != 'true'
-        env:
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-          SRV_CORE: ${{ secrets.RENDER_SERVICE_CORE }}
-          SRV_HOTELS: ${{ secrets.RENDER_SERVICE_HOTELS }}
-          SRV_TRANSPORT: ${{ secrets.RENDER_SERVICE_TRANSPORT }}
-          SRV_BOOKING: ${{ secrets.RENDER_SERVICE_BOOKING }}
-          SRV_GATEWAY: ${{ secrets.RENDER_SERVICE_GATEWAY }}
-          SRV_WEB: ${{ secrets.RENDER_SERVICE_WEB }}
-        run: |
-          set -euo pipefail
-          if [ -z "${RENDER_API_KEY:-}" ]; then
-            echo "Secret RENDER_API_KEY manquant"
-            exit 1
-          fi
-          deploy() {
-            name="$1"
-            id="$2"
-            if [ -z "$id" ]; then
-              echo "⚠ RENDER_SERVICE_${name^^} vide"
-              exit 1
-            fi
-            echo "→ Deploy $name ($id)"
-            code=$(curl -sS -o /tmp/deploy.out -w "%{http_code}" \
-              -X POST "https://api.render.com/v1/services/${id}/deploys" \
-              -H "Authorization: Bearer ${RENDER_API_KEY}" \
-              -H "Accept: application/json" \
-              -H "Content-Type: application/json" \
-              -d '{}')
-            echo "  HTTP $code $(head -c 200 /tmp/deploy.out)"
-            if [ "$code" != "200" ] && [ "$code" != "201" ] && [ "$code" != "202" ]; then
-              echo "Échec deploy API $name"
-              exit 1
-            fi
-          }
-          deploy core "$SRV_CORE"
-          deploy hotels "$SRV_HOTELS"
-          deploy transport "$SRV_TRANSPORT"
-          deploy booking "$SRV_BOOKING"
-          deploy gateway "$SRV_GATEWAY"
-          deploy web "$SRV_WEB"
-          echo "✓ Déploiements Render déclenchés via API"
-      - name: Skip Render
-        if: steps.detect.outputs.skip_render == 'true'
-        run: echo "✓ Pas de redeploy Render — gateway et /app/versions stables"
-
-  wait-render:
-    name: Attendre Render Ready
-    needs: [deploy-render]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    concurrency:
-      group: deploy-prod
-      cancel-in-progress: false
-    steps:
-      - name: Skip wait (pas de redeploy)
-        if: needs.deploy-render.outputs.skip_render == 'true'
-        run: echo "✓ Skip wait Render"
-      - uses: actions/checkout@v5
-        if: needs.deploy-render.outputs.skip_render != 'true'
-      - uses: actions/setup-node@v5
-        if: needs.deploy-render.outputs.skip_render != 'true'
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: npm
-      - if: needs.deploy-render.outputs.skip_render != 'true'
-        run: npm ci --ignore-scripts
-      - name: Wait services live + ping gateway
-        if: needs.deploy-render.outputs.skip_render != 'true'
-        run: npm run wait:render
-        env:
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-          RENDER_SERVICE_CORE: ${{ secrets.RENDER_SERVICE_CORE }}
-          RENDER_SERVICE_HOTELS: ${{ secrets.RENDER_SERVICE_HOTELS }}
-          RENDER_SERVICE_TRANSPORT: ${{ secrets.RENDER_SERVICE_TRANSPORT }}
-          RENDER_SERVICE_BOOKING: ${{ secrets.RENDER_SERVICE_BOOKING }}
-          RENDER_SERVICE_GATEWAY: ${{ secrets.RENDER_SERVICE_GATEWAY }}
-          RENDER_SERVICE_WEB: ${{ secrets.RENDER_SERVICE_WEB }}
-          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
-          RENDER_WAIT_MS: "900000"
-
   smoke-prod:
     name: Smoke production
-    needs: [wait-render]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [quality, security, regression, mobile-quality]
+    if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     concurrency:
       group: deploy-prod
@@ -379,20 +272,10 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci --ignore-scripts
-      - name: Migrations prod (Postgres Render)
-        run: npm run migrate:prod -- core
-        env:
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-          MIGRATE_FALLBACK_PUSH: "1"
-      - name: Ensure catalogue prod (seed si vide)
-        run: npm run ensure:prod-catalogue
-        env:
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
-          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
       - name: Smoke prod (strict lecture+écriture — bloque stores)
         run: npm run smoke:prod
         env:
-          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          GATEWAY_URL: ${{ env.PROD_API_URL }}
           SMOKE_ADMIN_PHONE: ${{ secrets.SMOKE_ADMIN_PHONE }}
           SMOKE_ADMIN_PIN: ${{ secrets.SMOKE_ADMIN_PIN }}
           SMOKE_CLIENT_PHONE: ${{ secrets.SMOKE_CLIENT_PHONE }}
@@ -401,7 +284,7 @@ jobs:
           PAIEMENT_SIM_DETERMINISTE: "1"
       - name: Hub readiness (lecture seule — bloque si secrets hub présents)
         env:
-          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          GATEWAY_URL: ${{ env.PROD_API_URL }}
           AFRISOFT_HUB_APP_ID: ${{ secrets.AFRISOFT_HUB_APP_ID }}
           AFRISOFT_HUB_API_KEY: ${{ secrets.AFRISOFT_HUB_API_KEY }}
           AFRISOFT_PAY_HUB_URL: ${{ secrets.AFRISOFT_PAY_HUB_URL }}
@@ -417,29 +300,28 @@ jobs:
       - name: Contrat OpenAPI prod
         run: node scripts/check-openapi-contrat.mjs
         env:
-          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          GATEWAY_URL: ${{ env.PROD_API_URL }}
           STRICT_OPENAPI: "1"
       - name: Perf légère (informatif)
         continue-on-error: true
         run: node scripts/perf-smoke.mjs
         env:
-          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          GATEWAY_URL: ${{ env.PROD_API_URL }}
           PERF_SAMPLES: "15"
           PERF_FAIL_ON_SLOW: "0"
       - name: Vérifier bannières MAJ (web, sans bump seuils)
         run: npm run db:generate && npm run sync:app-versions -- --canaux=web --verify-only
         env:
-          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          GATEWAY_URL: ${{ env.PROD_API_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           SMOKE_ADMIN_PHONE: ${{ secrets.SMOKE_ADMIN_PHONE }}
           SMOKE_ADMIN_PIN: ${{ secrets.SMOKE_ADMIN_PIN }}
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
 
   deploy-android:
     name: Play Store
     needs: [smoke-prod, mobile-quality]
     # Uniquement le dépôt prod — clskas a un run_number plus bas → erreur Play « cannot upgrade »
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'afri-soft-com/Reserva'
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_stores && github.ref == 'refs/heads/main' && github.repository == 'afri-soft-com/Reserva'
     runs-on: ubuntu-latest
     concurrency:
       group: deploy-play
@@ -510,7 +392,7 @@ jobs:
       - name: Build App Bundles (Client + Pro)
         working-directory: .
         env:
-          API_URL: ${{ secrets.API_URL_PROD }}
+          API_URL: ${{ env.PROD_API_URL }}
           GOOGLE_SERVER_CLIENT_ID: ${{ secrets.GOOGLE_SERVER_CLIENT_ID }}
           # Suivi des plantages (optionnel) : secret vide = désactivé.
           SENTRY_DSN: ${{ secrets.SENTRY_DSN_MOBILE }}
@@ -565,16 +447,15 @@ jobs:
           npm run promote:bannieres-store -- --canaux=client,pro --plateforme=android --build=${{ github.run_number }}
           npm run sync:app-versions -- --canaux=mobile --verify-only
         env:
-          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          GATEWAY_URL: ${{ env.PROD_API_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           SMOKE_ADMIN_PHONE: ${{ secrets.SMOKE_ADMIN_PHONE }}
           SMOKE_ADMIN_PIN: ${{ secrets.SMOKE_ADMIN_PIN }}
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
 
   deploy-ios:
     name: App Store
     needs: [smoke-prod, mobile-quality]
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && github.repository == 'afri-soft-com/Reserva'
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy_stores && github.ref == 'refs/heads/main' && github.repository == 'afri-soft-com/Reserva'
     timeout-minutes: 90
     # ASC exige iOS 26 SDK → Xcode 26+ (image macos-26)
     runs-on: macos-26
@@ -737,7 +618,7 @@ jobs:
           fi
       - name: Build IPA Client + Pro
         env:
-          API_URL: ${{ secrets.API_URL_PROD }}
+          API_URL: ${{ env.PROD_API_URL }}
           GOOGLE_SERVER_CLIENT_ID: ${{ secrets.GOOGLE_SERVER_CLIENT_ID }}
           # Suivi des plantages (optionnel) : secret vide = désactivé.
           SENTRY_DSN: ${{ secrets.SENTRY_DSN_MOBILE }}
@@ -789,8 +670,7 @@ jobs:
           npm run promote:bannieres-store -- --canaux=client,pro --plateforme=ios --build=${{ github.run_number }}
           npm run sync:app-versions -- --canaux=mobile --verify-only
         env:
-          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          GATEWAY_URL: ${{ env.PROD_API_URL }}
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           SMOKE_ADMIN_PHONE: ${{ secrets.SMOKE_ADMIN_PHONE }}
           SMOKE_ADMIN_PIN: ${{ secrets.SMOKE_ADMIN_PIN }}
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}

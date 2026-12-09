@@ -87,7 +87,7 @@ jobs:
       - name: Build App Bundles (Client + Pro)
         working-directory: .
         env:
-          API_URL: ${{ secrets.API_URL_PROD }}
+          API_URL: https://reserva-api.afri-soft.com/api
           GOOGLE_SERVER_CLIENT_ID: ${{ secrets.GOOGLE_SERVER_CLIENT_ID }}
           # Suivi des plantages (optionnel) : secret vide = désactivé.
           SENTRY_DSN: ${{ secrets.SENTRY_DSN_MOBILE }}

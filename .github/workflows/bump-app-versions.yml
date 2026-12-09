@@ -38,8 +38,7 @@ jobs:
           fi
           npm run sync:app-versions -- --canaux=${{ github.event.inputs.canaux }} --bump-min-soft $EXTRA
         env:
-          GATEWAY_URL: ${{ secrets.GATEWAY_URL }}
+          GATEWAY_URL: https://reserva-api.afri-soft.com/api
           CRON_SECRET: ${{ secrets.CRON_SECRET }}
           SMOKE_ADMIN_PHONE: ${{ secrets.SMOKE_ADMIN_PHONE }}
           SMOKE_ADMIN_PIN: ${{ secrets.SMOKE_ADMIN_PIN }}
-          RENDER_API_KEY: ${{ secrets.RENDER_API_KEY }}
