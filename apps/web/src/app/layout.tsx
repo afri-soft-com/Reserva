@@ -67,7 +67,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
                 if (!el) return;
                 setTimeout(function(){
                   el.style.opacity = '0';
-                  setTimeout(function(){ el.remove(); }, 500);
+                  // Masquer, jamais retirer : React s'appuie sur ce nœud pour insérer
+                  // ses voisins ; le retirer fait planter chaque navigation de la console
+                  // (« insertBefore / removeChild NotFoundError »).
+                  setTimeout(function(){ el.style.display = 'none'; }, 500);
                 }, 2000);
               })();
             `,
