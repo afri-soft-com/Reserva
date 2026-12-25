@@ -20,7 +20,7 @@ export const verifierCodeOtp = asyncHandler(async (req: Request, res: Response) 
 });
 
 export const definirCodePin = asyncHandler(async (req: Request, res: Response) => {
-  const resultat = await authService.definirPin(req.body);
+  const resultat = await authService.definirPin(req.body, req.utilisateur?.utilisateurId);
   envoyerSucces(res, resultat, 201);
 });
 
