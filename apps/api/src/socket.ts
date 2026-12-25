@@ -1,3 +1,4 @@
+import { sessionAutorisee } from "./modules/auth/compte-afrisoft.service";
 import { Server as HttpServer } from "http";
 import { Server } from "socket.io";
 import jwt from "jsonwebtoken";
@@ -25,11 +26,12 @@ export function initialiserSocket(serveur: HttpServer) {
     },
   });
 
-  io.use((socket, next) => {
+  io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token;
     if (!token || typeof token !== "string") return next(new Error("Token d'authentification manquant"));
     try {
       const payload = jwt.verify(token as string, env.JWT_SECRET) as PayloadToken;
+      if (!(await sessionAutorisee(payload))) return next(new Error("Token invalide"));
       (socket as any).utilisateur = payload;
       next();
     } catch {

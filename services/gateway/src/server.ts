@@ -3,6 +3,7 @@ import cors from "cors";
 import helmet from "helmet";
 import { createProxyMiddleware } from "http-proxy-middleware";
 import { env } from "./config/env";
+import { controleCompteAfrisoft } from "./compte-afrisoft";
 
 const app = express();
 const PROXY_TIMEOUT_MS = 25_000;
@@ -58,6 +59,7 @@ function proxyVers(target: string, pathFilter?: string) {
   });
 }
 
+app.use(controleCompteAfrisoft(env.CORE_URL));
 app.use(proxyVers(env.HOTELS_URL, "/api/hotels"));
 app.use(proxyVers(env.BOOKING_URL, "/api/checkout"));
 app.use(proxyVers(env.TRANSPORT_URL, "/api/transport"));

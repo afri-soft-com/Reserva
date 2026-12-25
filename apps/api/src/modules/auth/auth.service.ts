@@ -358,8 +358,8 @@ export async function definirPin(input: DefinirPinInput, utilisateurConnecteId?:
   };
 }
 
-/** Connexion par code PIN — avec verrouillage temporaire après plusieurs échecs */
-export async function connecterParPin(input: ConnexionPinInput) {
+/** Vérifie le PIN, avec verrouillage temporaire après plusieurs échecs */
+export async function verifierPinOuEchouer(input: ConnexionPinInput) {
   const telephone = normaliserTelephone(input.telephone);
   const utilisateur = await prisma.utilisateur.findUnique({ where: { telephone } });
 
@@ -392,11 +392,17 @@ export async function connecterParPin(input: ConnexionPinInput) {
     throw new ErreurNonAutorise("Identifiants invalides");
   }
 
-  // Connexion réussie : réinitialise le compteur de tentatives
-  await prisma.utilisateur.update({
+  // PIN correct : réinitialise le compteur de tentatives
+  return prisma.utilisateur.update({
     where: { id: utilisateur.id },
     data: { tentativesPin: 0, bloqueJusquA: null },
   });
+}
+
+/** Connexion par code PIN */
+export async function connecterParPin(input: ConnexionPinInput) {
+  const utilisateur = await verifierPinOuEchouer(input);
+  const { telephone } = utilisateur;
 
   // Si la 2FA est activée, on envoie un OTP et on exige une vérification supplémentaire
   if (utilisateur.deuxFAActif) {
@@ -844,6 +850,36 @@ export async function connecterAvecApple(input: AuthAppleInput) {
   };
 }
 
+/** Compte dont le numéro a déjà été vérifié par le Compte AfriSoft */
+export async function creerCompteVerifie(donnees: {
+  telephone: string;
+  nom: string;
+  role: "CLIENT" | "PRESTATAIRE";
+  compteAfrisoft: { connect: { sub: string } };
+}) {
+  return prisma.utilisateur.create({
+    data: {
+      ...donnees,
+      telephoneVerifie: true,
+      codeParrainage: genererCodeParrainage(donnees.nom),
+      ...(donnees.role === "PRESTATAIRE"
+        ? {
+            prestataire: {
+              create: {
+                nomEntreprise: donnees.nom,
+                categorie: "HOTELLERIE",
+                ville: "À compléter",
+                quartier: "À compléter",
+                description: "Profil prestataire — à compléter après validation.",
+                statut: "EN_ATTENTE_VALIDATION",
+              },
+            },
+          }
+        : {}),
+    },
+  });
+}
+
 /**
  * Suppression de compte initiée par l'utilisateur (App Store 5.1.1).
  * Anonymise + bloque — conserve l'historique transactions / obligations légales.
@@ -856,6 +892,7 @@ export async function supprimerMonCompte(utilisateurId: string) {
   }
 
   const suffix = utilisateurId.replace(/\D/g, "0").padEnd(8, "0").slice(0, 8);
+  await prisma.compteAfrisoft.deleteMany({ where: { utilisateurId } });
   await prisma.utilisateur.update({
     where: { id: utilisateurId },
     data: {
@@ -877,7 +914,7 @@ export async function supprimerMonCompte(utilisateurId: string) {
 }
 
 /** Formate l'utilisateur pour exposition publique (jamais le pinHash) */
-function formaterUtilisateurPublic(utilisateur: {
+export function formaterUtilisateurPublic(utilisateur: {
   id: string;
   telephone: string;
   email: string | null;

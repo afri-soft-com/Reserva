@@ -14,6 +14,9 @@ import {
   schemaAuthGoogle,
   schemaAuthGoogleAdmin,
   schemaAuthApple,
+  schemaAuthAfrisoft,
+  schemaLierAfrisoft,
+  schemaApplicationAfrisoft,
   schemaSupprimerCompte,
 } from "@reserva/shared";
 
@@ -27,6 +30,10 @@ routesAuth.post("/connexion", valider(schemaConnexionPin), authController.connex
 routesAuth.post("/google", valider(schemaAuthGoogle), authController.connexionGoogle);
 routesAuth.post("/google/admin", valider(schemaAuthGoogleAdmin), authController.connexionGoogleAdmin);
 routesAuth.post("/apple", valider(schemaAuthApple), authController.connexionApple);
+routesAuth.get("/afrisoft/config/:application", valider(schemaApplicationAfrisoft, "params"), authController.afrisoftConfig);
+routesAuth.get("/afrisoft/retour/:application", valider(schemaApplicationAfrisoft, "params"), authController.afrisoftRetour);
+routesAuth.post("/afrisoft", valider(schemaAuthAfrisoft), authController.connexionAfrisoft);
+routesAuth.post("/afrisoft/lier", valider(schemaLierAfrisoft), authController.lierAfrisoft);
 routesAuth.post(
   "/compte/supprimer",
   authentifier,

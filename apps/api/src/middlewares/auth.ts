@@ -8,6 +8,8 @@ export interface PayloadToken {
   utilisateurId: string;
   role: RoleUtilisateur;
   telephone: string;
+  /** Session ouverte par le Compte AfriSoft (identifiant central) */
+  afs?: string;
 }
 
 declare global {

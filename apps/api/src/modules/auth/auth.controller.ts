@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import * as authService from "./auth.service";
+import * as compteAfrisoft from "./compte-afrisoft.service";
 import { envoyerSucces } from "../../utils/reponse";
 import { asyncHandler } from "../../middlewares/erreurs";
 import { ErreurNonAutorise } from "../../utils/erreurs";
@@ -37,6 +38,24 @@ export const connexionGoogle = asyncHandler(async (req: Request, res: Response) 
 export const connexionGoogleAdmin = asyncHandler(async (req: Request, res: Response) => {
   const resultat = await authService.connecterAvecGoogleAdmin(req.body);
   envoyerSucces(res, resultat);
+});
+
+const applicationReserva = (req: Request) => req.params.application as compteAfrisoft.ApplicationReserva;
+
+export const afrisoftConfig = (req: Request, res: Response) =>
+  envoyerSucces(res, compteAfrisoft.configuration(applicationReserva(req)));
+
+export const afrisoftRetour = (req: Request, res: Response) => {
+  res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+  res.redirect(302, compteAfrisoft.lienRetour(applicationReserva(req), req.query));
+};
+
+export const connexionAfrisoft = asyncHandler(async (req: Request, res: Response) => {
+  envoyerSucces(res, await compteAfrisoft.connecter(req.body));
+});
+
+export const lierAfrisoft = asyncHandler(async (req: Request, res: Response) => {
+  envoyerSucces(res, await compteAfrisoft.lier(req.body));
 });
 
 export const connexionApple = asyncHandler(async (req: Request, res: Response) => {

@@ -57,8 +57,23 @@ model Utilisateur {
   litigesOuverts   Litige[]         @relation("LitigesOuverts")
   reservationsAgent Reservation[]   @relation("ReservationsAgent")
   commissionAgentPourcent Float     @default(2)
+  compteAfrisoft   CompteAfrisoft?
 
   @@map("utilisateurs")
+}
+
+/// Compte AfriSoft (connexion commune). utilisateurId vide tant que la personne n'a pas accepté la liaison.
+model CompteAfrisoft {
+  sub                 String       @id
+  utilisateurId       String?      @unique
+  utilisateur         Utilisateur? @relation(fields: [utilisateurId], references: [id], onDelete: Cascade)
+  jetonRenouvellement String?
+  controleLe          DateTime     @default(now())
+  essaiLe             DateTime?
+  retireLe            DateTime?
+  creeLe              DateTime     @default(now())
+
+  @@map("comptes_afrisoft")
 }
 
 model Otp {
