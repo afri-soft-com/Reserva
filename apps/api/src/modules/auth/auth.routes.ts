@@ -1,7 +1,7 @@
 import { Router } from "express";
 import * as authController from "./auth.controller";
 import { valider } from "../../middlewares/valider";
-import { authentifier } from "../../middlewares/auth";
+import { authentifier, authentifierOptionnel } from "../../middlewares/auth";
 import { z } from "zod";
 import {
   schemaInscription,
@@ -22,7 +22,7 @@ export const routesAuth = Router();
 routesAuth.post("/inscription", valider(schemaInscription), authController.inscrire);
 routesAuth.post("/otp/renvoyer", valider(schemaDemandeRenvoiOtp), authController.renvoyerCode);
 routesAuth.post("/otp/verifier", valider(schemaVerifierOtp), authController.verifierCodeOtp);
-routesAuth.post("/pin/definir", valider(schemaDefinirPin), authController.definirCodePin);
+routesAuth.post("/pin/definir", authentifierOptionnel, valider(schemaDefinirPin), authController.definirCodePin);
 routesAuth.post("/connexion", valider(schemaConnexionPin), authController.connexion);
 routesAuth.post("/google", valider(schemaAuthGoogle), authController.connexionGoogle);
 routesAuth.post("/google/admin", valider(schemaAuthGoogleAdmin), authController.connexionGoogleAdmin);

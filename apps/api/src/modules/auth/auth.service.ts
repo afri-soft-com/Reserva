@@ -22,6 +22,9 @@ import { telephoneSynthetiqueGoogle, verifierIdTokenGoogle } from "./google.serv
 import { telephoneSynthetiqueApple, verifierIdentityTokenApple } from "./apple.service";
 import { estProduction } from "../../config/env";
 
+/** Après validation du code SMS d'inscription, délai pour choisir son PIN. */
+const DUREE_CREATION_PIN_MINUTES = 30;
+
 type OtpPurpose = "INSCRIPTION" | "RESET_PIN" | "DEUX_FA" | "CHANGEMENT_TELEPHONE";
 
 function reponseOtpPublic(envoi: { smsEnvoye: boolean; codeOtp?: string }) {
@@ -38,22 +41,14 @@ export async function demarrerInscription(input: InscriptionInput) {
 
   const utilisateurExistant = await prisma.utilisateur.findUnique({ where: { telephone } });
   if (utilisateurExistant) {
-    // Compte déjà vérifié → connexion PIN (sauf si PIN pas encore créé)
-    if (utilisateurExistant.telephoneVerifie) {
-      if (!utilisateurExistant.pinHash) {
-        return {
-          utilisateurId: utilisateurExistant.id,
-          telephone,
-          pinRequis: true,
-          smsEnvoye: true,
-        };
-      }
+    // Compte avec PIN → connexion PIN. Sans PIN, même vérifié : nouveau code SMS avant d'en créer un.
+    if (utilisateurExistant.telephoneVerifie && utilisateurExistant.pinHash) {
       throw new ErreurValidation(
         "Ce numéro est déjà inscrit. Connectez-vous avec votre PIN, ou utilisez « PIN oublié »."
       );
     }
     // Inscription inachevée (ex. SMS OTP a échoué après création en base) → renvoyer l'OTP
-    if (input.nom?.trim() && input.nom.trim() !== utilisateurExistant.nom) {
+    if (!utilisateurExistant.telephoneVerifie && input.nom?.trim() && input.nom.trim() !== utilisateurExistant.nom) {
       await prisma.utilisateur.update({
         where: { id: utilisateurExistant.id },
         data: { nom: input.nom.trim() },
@@ -271,7 +266,7 @@ export async function renvoyerOtp(telephone: string, smsAppHash?: string | null)
   if (!utilisateur) {
     throw new ErreurNonTrouve("Aucun compte associé à ce numéro de téléphone");
   }
-  if (utilisateur.telephoneVerifie) {
+  if (utilisateur.telephoneVerifie && utilisateur.pinHash) {
     throw new ErreurValidation("Ce numéro de téléphone est déjà vérifié");
   }
 
@@ -296,15 +291,20 @@ export async function verifierOtp(input: VerifierOtpInput) {
   const otp = await verifierEtConsommerOtp(utilisateur.id, input.code, "INSCRIPTION");
 
   await prisma.$transaction([
-    prisma.otp.update({ where: { id: otp.id }, data: { utilise: true } }),
+    // PIN_AUTORISE : ce code validé donne droit à la création d'un seul PIN (voir definirPin)
+    prisma.otp.update({ where: { id: otp.id }, data: { utilise: true, purpose: "PIN_AUTORISE" } }),
     prisma.utilisateur.update({ where: { id: utilisateur.id }, data: { telephoneVerifie: true } }),
   ]);
 
   return { utilisateurId: utilisateur.id, telephone, telephoneVerifie: true };
 }
 
-/** Étape 3 de l'inscription : définit le code PIN à 4 chiffres après vérification du téléphone */
-export async function definirPin(input: DefinirPinInput) {
+/**
+ * Étape 3 de l'inscription : crée le premier code PIN.
+ * Connaître un numéro ne suffit pas : il faut la session de ce compte (Google, Apple)
+ * ou un code SMS d'inscription validé récemment. Un PIN existant se change par « PIN oublié ».
+ */
+export async function definirPin(input: DefinirPinInput, utilisateurConnecteId?: string) {
   const telephone = normaliserTelephone(input.telephone);
   const utilisateur = await prisma.utilisateur.findUnique({ where: { telephone } });
 
@@ -314,9 +314,32 @@ export async function definirPin(input: DefinirPinInput) {
   if (!utilisateur.telephoneVerifie) {
     throw new ErreurValidation("Le numéro de téléphone doit être vérifié avant de définir un code PIN");
   }
+  if (utilisateur.pinHash) {
+    throw new ErreurValidation(
+      "Ce numéro est déjà inscrit. Connectez-vous avec votre PIN, ou utilisez « PIN oublié »."
+    );
+  }
+  if (utilisateurConnecteId !== utilisateur.id) {
+    const autorisation = await prisma.otp.updateMany({
+      where: {
+        utilisateurId: utilisateur.id,
+        purpose: "PIN_AUTORISE",
+        creeLe: { gte: new Date(Date.now() - DUREE_CREATION_PIN_MINUTES * 60_000) },
+      },
+      data: { purpose: "INSCRIPTION" },
+    });
+    if (autorisation.count === 0) {
+      throw new ErreurValidation("Vérifiez d'abord votre numéro avec le code reçu par SMS.");
+    }
+  }
 
   const pinHash = await bcrypt.hash(input.pin, 10);
-  await prisma.utilisateur.update({ where: { id: utilisateur.id }, data: { pinHash } });
+  // pinHash: null dans la condition : deux demandes simultanées ne créent qu'un PIN
+  const { count } = await prisma.utilisateur.updateMany({
+    where: { id: utilisateur.id, pinHash: null },
+    data: { pinHash },
+  });
+  if (count === 0) throw new ErreurValidation("Ce compte a déjà un code PIN.");
 
   // Parrainage : crédite le parrain (une seule fois) lors de l'activation du compte du filleul
   const utilisateurComplet = await prisma.utilisateur.findUnique({
