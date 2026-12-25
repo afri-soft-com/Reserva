@@ -11,6 +11,8 @@ import { routesApi } from "./routes";
 import { gestionnaireErreurs } from "./middlewares/erreurs";
 import { fluxLogsJson, formatLogsJson } from "./utils/logger";
 import { prisma } from "./config/prisma";
+import { authentifier } from "./middlewares/auth";
+import { sessionAutorisee } from "./modules/auth/compte-afrisoft.service";
 
 export const app = express();
 
@@ -54,6 +56,13 @@ app.use(
 app.use(express.urlencoded({ extended: true }));
 app.use(morgan(env.NODE_ENV === "development" ? "dev" : "combined"));
 app.use(morgan(formatLogsJson, { stream: fluxLogsJson }));
+
+// Appelé par la passerelle, avant les limites par adresse : toutes ses demandes viennent de la même.
+app.get("/interne/compte-afrisoft/session", authentifier, (req, res, next) => {
+  sessionAutorisee(req.utilisateur!)
+    .then((ok) => res.sendStatus(ok ? 204 : 401))
+    .catch(next);
+});
 
 const limiteurGlobal = rateLimit({
   windowMs: 15 * 60 * 1000,

@@ -40,6 +40,11 @@ export const env = {
   ),
   /** simulation = accepte `SIM-APPLE:email:Nom` (dev uniquement) */
   MODE_APPLE: lireVariable("MODE_APPLE", "simulation") as "simulation" | "production",
+  /** Compte AfriSoft — désactivé si une valeur manque. Voir docs/compte-afrisoft.md */
+  COMPTE_AFRISOFT_URL: lireVariable("COMPTE_AFRISOFT_URL", ""),
+  COMPTE_AFRISOFT_CLIENT_ID: lireVariable("COMPTE_AFRISOFT_CLIENT_ID", ""),
+  COMPTE_AFRISOFT_CLIENT_SECRET: lireVariable("COMPTE_AFRISOFT_CLIENT_SECRET", ""),
+  COMPTE_AFRISOFT_RETOUR_URL: lireVariable("COMPTE_AFRISOFT_RETOUR_URL", ""),
   /**
    * E-mail transactionnel (même dispositif que Mova / SENGA, voir email.adapter.ts).
    * SMTP AfriSoft d'abord (dès que SMTP_PASS est posé), bascule automatique sur Resend

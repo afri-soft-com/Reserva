@@ -63,6 +63,18 @@ export const schemaAuthGoogle = z.object({
 });
 export type AuthGoogleInput = z.infer<typeof schemaAuthGoogle>;
 
+/** Compte AfriSoft (voir docs/compte-afrisoft.md) */
+export const schemaApplicationAfrisoft = z.object({ application: z.enum(["client", "pro"]) });
+export const schemaAuthAfrisoft = schemaApplicationAfrisoft.extend({
+  code: z.string().min(1).max(512),
+  codeVerifier: z.string().min(43).max(128),
+});
+export const schemaLierAfrisoft = z.object({
+  ticket: z.string().min(20).max(2000),
+  pin: z.string().regex(/^\d{4}$/, "Le code PIN doit contenir 4 chiffres"),
+  accord: z.literal(true),
+});
+
 /** Connexion Google console admin — aucun auto-compte, ADMIN existant uniquement */
 export const schemaAuthGoogleAdmin = z.object({
   idToken: z.string().trim().min(20),
