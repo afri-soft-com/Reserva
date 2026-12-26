@@ -114,7 +114,7 @@ class ManuelUtilisateurScreen extends StatelessWidget {
       (Icons.delete_outline, 'Supprimer mon compte',
           'Profil → Supprimer mon compte. La suppression est définitive.'),
       (Icons.support_agent, 'Besoin d\'aide ?',
-          'Écrivez à support@reserva.cd ou ouvrez l\'aide en ligne ci-dessous.'),
+          'Écrivez à dev@afri-soft.com ou ouvrez l\'aide en ligne ci-dessous.'),
     ]),
   ];
 
@@ -154,7 +154,7 @@ class ManuelUtilisateurScreen extends StatelessWidget {
               'dans votre solde disponible. Dans Finances, touchez « Demander un versement » pour recevoir le montant '
               'sur votre numéro Mobile Money.'),
       (Icons.support_agent, 'Besoin d\'aide ?',
-          'Écrivez à support@reserva.cd ou ouvrez l\'aide en ligne ci-dessous.'),
+          'Écrivez à dev@afri-soft.com ou ouvrez l\'aide en ligne ci-dessous.'),
     ]),
   ];
 

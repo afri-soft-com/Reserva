@@ -869,7 +869,7 @@ export async function genererStatistiquesPdf(filtres?: FiltresStatistiques): Pro
 
   doc.moveDown(2);
   doc.font("Helvetica").fontSize(8).fillColor("#9CA3AF").text(
-    `RESERVA RDC — Rapport généré automatiquement. Fait à Kinshasa, le ${new Date().toLocaleDateString("fr-FR")}.`,
+    `RESERVA RDC — Rapport généré automatiquement. Fait à Beni, le ${new Date().toLocaleDateString("fr-FR")}.`,
     { align: "center" }
   );
 

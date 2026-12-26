@@ -3,8 +3,8 @@ export const DEFAULT_PRIVACY_TITLE = "Politique de confidentialité — RESERVA 
 export const DEFAULT_PRIVACY_VERSION = "1.0";
 export const DEFAULT_PRIVACY_BODY = `# Politique de confidentialité — RESERVA RDC
 
-**Dernière mise à jour :** octobre 2026  
-**Responsable du traitement :** RESERVA (AfriSoft), Kinshasa, RDC
+**Dernière mise à jour :** 26 décembre 2026  
+**Responsable du traitement :** AFRISOFT SARL, 13, avenue Mbutsi, quartier Matonge, commune Mulekera, Beni, Nord-Kivu, RDC
 
 ## Données collectées
 
