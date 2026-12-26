@@ -15,6 +15,11 @@ class AppFlavorConfig {
 
   static String get roleApi => estPrestataire ? 'PRESTATAIRE' : 'CLIENT';
 
+  /// Identifiant Play / App Store, aussi utilisé comme lien de retour (`com.reserva.client://…`).
+  static String get identifiantApplication => estPrestataire ? 'com.reserva.pro' : 'com.reserva.client';
+
+  static String get applicationAfrisoft => estPrestataire ? 'pro' : 'client';
+
   static String get sloganAuth =>
       estPrestataire
           ? 'Gérez vos réservations — PIN, SMS ou Google'

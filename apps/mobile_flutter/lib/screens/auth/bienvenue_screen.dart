@@ -8,6 +8,7 @@ import '../../services/api_auth.dart';
 import '../../services/apple_auth_service.dart';
 import '../../services/google_auth_service.dart';
 import '../../theme.dart';
+import '../../widgets/bouton_compte_afrisoft.dart';
 import '../../widgets/champ.dart';
 import '../../widgets/toast.dart';
 
@@ -341,6 +342,10 @@ class _BienvenueScreenState extends State<BienvenueScreen> {
                         ),
                       ),
                     ],
+                    BoutonCompteAfrisoft(
+                      actif: _accepteLegal && !_chargementGoogle && !_chargementApple,
+                      onSession: _apresOAuth,
+                    ),
                     const SizedBox(height: 12),
                     TextButton(
                       onPressed: () => context.go('/connexion'),

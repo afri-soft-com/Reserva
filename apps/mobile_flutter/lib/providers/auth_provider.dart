@@ -4,6 +4,7 @@ import '../services/api_client.dart';
 import '../services/api_auth.dart';
 import '../services/jwt_decoder.dart';
 import '../services/biometrie_service.dart';
+import '../services/compte_afrisoft_service.dart';
 import '../services/service_cache.dart';
 import '../services/cache_hors_ligne.dart';
 import '../services/socket_service.dart';
@@ -169,6 +170,7 @@ class AuthProvider extends ChangeNotifier {
       await ApiClient.saveDernierTelephone(_utilisateur!.telephone);
     }
     await ApiClient.deleteToken();
+    await CompteAfrisoftService.noterDeconnexion();
     await ServiceCache.vider();
     await CacheHorsLigne.vider();
     SocketService().deconnecter();

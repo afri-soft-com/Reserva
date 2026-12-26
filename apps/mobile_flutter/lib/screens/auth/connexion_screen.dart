@@ -11,6 +11,7 @@ import '../../providers/auth_provider.dart';
 import '../../models/models.dart';
 import '../../theme.dart';
 import '../../app_flavor.dart';
+import '../../widgets/bouton_compte_afrisoft.dart';
 import '../../widgets/champ.dart';
 import '../../widgets/otp_champ.dart';
 import '../../widgets/toast.dart';
@@ -327,6 +328,11 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
               ),
             ),
           ),
+          // Un compte ouvert avec AfriSoft peut ne pas avoir de PIN.
+          BoutonCompteAfrisoft(
+            actif: !_chargement && !_chargementGoogle && !_chargementApple,
+            onSession: _apresOAuth,
+          ),
         ],
       );
     }
@@ -453,6 +459,10 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
             ),
           ),
         ],
+        BoutonCompteAfrisoft(
+          actif: !_chargement && !_chargementGoogle && !_chargementApple,
+          onSession: _apresOAuth,
+        ),
       ],
     );
   }

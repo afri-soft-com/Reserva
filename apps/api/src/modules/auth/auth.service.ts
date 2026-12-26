@@ -1,6 +1,6 @@
 import bcrypt from "bcryptjs";
 import { prisma } from "../../config/prisma";
-import { genererToken } from "../../middlewares/auth";
+import { genererToken, type PayloadToken } from "../../middlewares/auth";
 import { envoyerOtpSms } from "../notifications/sms.adapter";
 import { ErreurValidation, ErreurNonTrouve, ErreurNonAutorise } from "../../utils/erreurs";
 import {
@@ -304,7 +304,7 @@ export async function verifierOtp(input: VerifierOtpInput) {
  * Connaître un numéro ne suffit pas : il faut la session de ce compte (Google, Apple)
  * ou un code SMS d'inscription validé récemment. Un PIN existant se change par « PIN oublié ».
  */
-export async function definirPin(input: DefinirPinInput, utilisateurConnecteId?: string) {
+export async function definirPin(input: DefinirPinInput, session?: Pick<PayloadToken, "utilisateurId" | "afs">) {
   const telephone = normaliserTelephone(input.telephone);
   const utilisateur = await prisma.utilisateur.findUnique({ where: { telephone } });
 
@@ -319,7 +319,8 @@ export async function definirPin(input: DefinirPinInput, utilisateurConnecteId?:
       "Ce numéro est déjà inscrit. Connectez-vous avec votre PIN, ou utilisez « PIN oublié »."
     );
   }
-  if (utilisateurConnecteId !== utilisateur.id) {
+  const connecte = session?.utilisateurId === utilisateur.id;
+  if (!connecte) {
     const autorisation = await prisma.otp.updateMany({
       where: {
         utilisateurId: utilisateur.id,
@@ -350,7 +351,13 @@ export async function definirPin(input: DefinirPinInput, utilisateurConnecteId?:
     await crediterParrainage(utilisateurComplet.parrainePar.id, utilisateur.id);
   }
 
-  const token = genererToken({ utilisateurId: utilisateur.id, role: utilisateur.role as RoleUtilisateur, telephone: utilisateur.telephone });
+  const token = genererToken({
+    utilisateurId: utilisateur.id,
+    role: utilisateur.role as RoleUtilisateur,
+    telephone: utilisateur.telephone,
+    // La session reste contrôlée par le Compte AfriSoft si elle en vient.
+    ...(connecte && session.afs ? { afs: session.afs } : {}),
+  });
 
   return {
     token,

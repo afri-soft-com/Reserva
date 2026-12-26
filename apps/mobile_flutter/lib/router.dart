@@ -87,6 +87,9 @@ GoRouter createRouter(AuthProvider auth) {
 
       // Après déconnexion (ou session expirée) → écran PIN, pas la page d'accueil marketing.
       if (!estConnecte && !estRoutePublique && !estRouteInvite) return '/connexion';
+      // Première connexion Google, Apple ou AfriSoft : la personne est connectée et doit créer son PIN.
+      final extra = state.extra;
+      if (estConnecte && path == '/inscription' && extra is Map && extra['etape'] == 'PIN') return null;
       if (estConnecte && (path == '/bienvenue' || path == '/connexion' || path == '/inscription')) {
         return '/accueil';
       }
