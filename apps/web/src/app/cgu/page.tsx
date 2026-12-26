@@ -2,7 +2,8 @@ export default function PageCgu() {
   return (
     <article className="prose prose-sm mx-auto max-w-3xl text-gray-700">
       <h1 className="text-3xl font-extrabold text-gray-900">Conditions générales d&apos;utilisation</h1>
-      <p className="text-sm text-gray-500">RESERVA RDC — dernière mise à jour : 5 septembre 2026</p>
+      <p className="text-sm text-gray-500">RESERVA RDC — dernière mise à jour : 26 décembre 2026</p>
+      <p className="text-sm text-gray-500">Éditeur : AFRISOFT SARL, 13, avenue Mbutsi, quartier Matonge, commune Mulekera, Beni, Nord-Kivu, RDC</p>
 
       <h2 className="mt-8 text-xl font-bold text-gray-900">1. Objet</h2>
       <p>

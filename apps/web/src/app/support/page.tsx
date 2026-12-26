@@ -6,7 +6,7 @@ export const metadata: Metadata = {
     "Contactez le support RESERVA et RESERVA Pro : questions, problème de réservation, paiement Mobile Money, compte prestataire.",
 };
 
-const EMAIL_SUPPORT = "support@reserva.cd";
+const EMAIL_SUPPORT = "dev@afri-soft.com";
 
 const QUESTIONS: { q: string; r: string }[] = [
   {

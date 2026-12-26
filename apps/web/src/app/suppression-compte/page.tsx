@@ -5,13 +5,13 @@ export default function PageSuppressionCompte() {
         Suppression de compte — RESERVA
       </h1>
       <p className="text-sm text-gray-500">
-        Applications RESERVA (Client) et RESERVA Pro — dernière mise à jour : 10 octobre 2026
+        Applications RESERVA (Client) et RESERVA Pro — dernière mise à jour : 26 décembre 2026
       </p>
 
       <p className="mt-6">
         Vous pouvez demander la suppression définitive de votre compte RESERVA et des données
         associées. Cette page concerne les applications mobiles <strong>RESERVA</strong> et{" "}
-        <strong>RESERVA Pro</strong> (AfriSoft / RESERVA RDC).
+        <strong>RESERVA Pro</strong> (éditées par AFRISOFT SARL, Beni, RDC).
       </p>
 
       <h2 className="mt-8 text-xl font-bold text-gray-900">Comment supprimer votre compte</h2>
@@ -30,8 +30,8 @@ export default function PageSuppressionCompte() {
         </li>
         <li>
           Sans accès à l&apos;app : écrivez à{" "}
-          <a href="mailto:support@reserva.cd" className="text-primaire">
-            support@reserva.cd
+          <a href="mailto:dev@afri-soft.com" className="text-primaire">
+            dev@afri-soft.com
           </a>{" "}
           depuis l&apos;adresse ou le numéro lié au compte (objet : « Suppression de compte
           RESERVA »).

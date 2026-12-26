@@ -432,7 +432,7 @@ export async function genererRecuHtml(utilisateurId: string, reservationId: stri
     <tbody>${transactionsHtml || "<tr><td colspan='4'>Aucune transaction enregistrée</td></tr>"}</tbody>
   </table>
   <div class="total">Total : ${montantTotal} | Payé : ${montantPaye}</div>
-  <div class="pied">RESERVA RDC — Document généré automatiquement. Fait à Kinshasa, le ${dateEmission}.</div>
+  <div class="pied">RESERVA RDC — Document généré automatiquement. Fait à Beni, le ${dateEmission}.</div>
 </body></html>`;
 }
 
@@ -586,7 +586,7 @@ export async function genererRapportPdf(utilisateurId: string, periode = "mois",
 
   doc.moveDown(2);
   doc.font("Helvetica").fontSize(8).fillColor("#9CA3AF").text(
-    `RESERVA RDC — Rapport généré automatiquement. Fait à Kinshasa, le ${new Date().toLocaleDateString("fr-FR")}.`,
+    `RESERVA RDC — Rapport généré automatiquement. Fait à Beni, le ${new Date().toLocaleDateString("fr-FR")}.`,
     { align: "center" }
   );
 
@@ -686,7 +686,7 @@ export async function genererRecuPdf(utilisateurId: string, reservationId: strin
 
   doc.moveDown(2);
   doc.font("Helvetica").fontSize(8).fillColor("#9CA3AF").text(
-    `RESERVA RDC — Document généré automatiquement. Fait à Kinshasa, le ${new Date().toLocaleDateString("fr-FR")}.`,
+    `RESERVA RDC — Document généré automatiquement. Fait à Beni, le ${new Date().toLocaleDateString("fr-FR")}.`,
     { align: "center" }
   );
 
