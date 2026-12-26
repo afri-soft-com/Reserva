@@ -58,6 +58,29 @@ class ApiAuth {
     })) as Map<String, dynamic>;
   }
 
+  /// Compte AfriSoft : `{actif: false}` tant que le serveur ne l'allume pas.
+  static Future<Map<String, dynamic>> configurationAfrisoft(String application) async {
+    return (await ApiClient.request('GET', '/auth/afrisoft/config/$application', tentatives: 1)) as Map<String, dynamic>;
+  }
+
+  /// Une seule tentative : le code ne sert qu'une fois, le renvoyer annulerait la connexion.
+  static Future<Map<String, dynamic>> connexionAfrisoft(String code, String verificateur, String application) async {
+    return (await ApiClient.request('POST', '/auth/afrisoft', tentatives: 1, body: {
+      'code': code,
+      'codeVerifier': verificateur,
+      'application': application,
+    })) as Map<String, dynamic>;
+  }
+
+  /// Relie un compte RESERVA existant : accord et PIN, toujours les deux.
+  static Future<Map<String, dynamic>> lierAfrisoft(String ticket, String pin) async {
+    return (await ApiClient.request('POST', '/auth/afrisoft/lier', tentatives: 1, body: {
+      'ticket': ticket,
+      'pin': pin,
+      'accord': true,
+    })) as Map<String, dynamic>;
+  }
+
   /// Suppression définitive du compte (App Store 5.1.1).
   static Future<Map<String, dynamic>> supprimerCompte() async {
     return (await ApiClient.post('/auth/compte/supprimer', body: {

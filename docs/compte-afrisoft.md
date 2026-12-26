@@ -17,3 +17,11 @@ Adresses de retour à déclarer sur le Compte AfriSoft : `…/retour/client` et 
 - Refusés : administrateurs, comptes bloqués, comptes avec double vérification.
 - Accès contrôlé toutes les 15 minutes. Retiré : la session se ferme dans tous les services (passerelle), au plus tard une minute après.
 - Service central en panne : session gardée 24 heures au plus.
+
+## Application mobile
+
+- Bouton « Continuer avec le Compte AfriSoft » (`lib/widgets/bouton_compte_afrisoft.dart`) sur l'accueil et sur la connexion. Il lit `config/:application` : **caché tant que le serveur est éteint**, ou s'il ne répond pas. L'allumer ou l'éteindre ne demande pas de nouvelle version.
+- La page s'ouvre dans le navigateur du téléphone (Custom Tabs, ASWebAuthenticationSession) : une personne déjà connectée dans une autre application AfriSoft ne retape rien.
+- Après une déconnexion volontaire, `prompt=login` redemande le numéro (téléphones partagés).
+- Le code ne sert qu'une fois : ces appels ne sont jamais renvoyés automatiquement.
+- Essai sur émulateur : `adb reverse tcp:4500 tcp:4500` et `tcp:3301 tcp:3301`, puis `--dart-define=API_URL=http://localhost:4500/api`.

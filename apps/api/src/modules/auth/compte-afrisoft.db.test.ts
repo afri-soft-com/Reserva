@@ -104,6 +104,20 @@ describe.skipIf(!actif)("Compte AfriSoft", () => {
     expect(lien.jetonRenouvellement).not.toContain("r1");
   });
 
+  it("PIN créé après la première connexion : la session reste contrôlée par le Compte AfriSoft", async () => {
+    const { d } = await connecter();
+    const r = await appel(
+      "/api/auth/pin/definir",
+      { telephone: `+${etat.tel}`, pin: "4821" },
+      { Authorization: `Bearer ${d.token}` }
+    );
+    expect(r.statut).toBe(201);
+    expect((jwt.decode(r.d.token) as jwt.JwtPayload).afs).toBe(etat.sub);
+    expect(await session(r.d.token)).toBeLessThan(300);
+    await prisma.compteAfrisoft.update({ where: { sub: etat.sub }, data: { retireLe: new Date(Date.now() + 2000) } });
+    expect(await session(r.d.token)).toBe(401);
+  });
+
   it("compte existant : lié seulement avec accord et bon PIN", async () => {
     const u = await compte();
     const r = await connecter();
