@@ -237,7 +237,7 @@ export async function modifierReservation(utilisateurId: string, input: { reserv
     return tx.reservation.update({
       where: { id: input.reservationId },
       data: { creneauId: input.nouveauCreneauId, statut: "EN_ATTENTE" },
-      include: { service: true, prestataire: { select: CHAMPS_PUBLICS_PRESTATAIRE }, creneau: true, client: true },
+      include: { service: true, prestataire: { select: CHAMPS_PUBLICS_PRESTATAIRE }, creneau: true, client: { select: { nom: true } } },
     });
   });
 

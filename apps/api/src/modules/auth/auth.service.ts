@@ -577,7 +577,7 @@ export async function mettreAJourPhoto(utilisateurId: string, photoUrl: string) 
   if (!utilisateur) {
     throw new ErreurNonTrouve("Utilisateur non trouvé");
   }
-  return prisma.utilisateur.update({ where: { id: utilisateurId }, data: { photoUrl } });
+  return formaterUtilisateurPublic(await prisma.utilisateur.update({ where: { id: utilisateurId }, data: { photoUrl } }));
 }
 
 /** Active ou désactive la 2FA pour un utilisateur */
