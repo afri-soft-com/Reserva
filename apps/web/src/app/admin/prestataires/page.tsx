@@ -188,8 +188,8 @@ export default function PageAdminPrestataires() {
     try {
       const kyc = await obtenirKycAdmin(p.id);
       setDossierKyc(kyc);
-    } catch {
-      setDossierKyc(null);
+    } catch (err) {
+      toastErreur(extraireMessageErreur(err));
     }
   }
 
@@ -483,7 +483,7 @@ export default function PageAdminPrestataires() {
             </div>
 
             <div className="mt-4 grid gap-3 sm:grid-cols-2">
-              {(
+              {dossierKyc && (
                 [
                   ["pieceIdentiteRectoUrl", "Pièce d'identité (recto)"],
                   ["pieceIdentiteVersoUrl", "Pièce d'identité (verso)"],
@@ -495,7 +495,7 @@ export default function PageAdminPrestataires() {
               ).map(([cle, label]) => (
                 <CarteDocument
                   key={cle}
-                  url={kyc?.[cle]}
+                  url={dossierKyc[cle]}
                   label={label}
                   pour={prestataireDetail.nomEntreprise || prestataireDetail.utilisateur?.nom}
                   motif={kycStatut === "INFO_MANQUANTE" || kycStatut === "REFUSE" ? kyc?.kycMotifRejet : null}

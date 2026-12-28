@@ -50,6 +50,9 @@ services:
       - CRON_SECRET=${CRON_SECRET:-change-me}
       - MODE_PAIEMENT=${MODE_PAIEMENT:-simulation}
       - MODE_SMS=${MODE_SMS:-simulation}
+    volumes:
+      # Fichiers des utilisateurs : sans ce volume, ils disparaissent à chaque nouvelle image.
+      - reserva-uploads:/app/apps/api/uploads
     depends_on:
       postgres:
         condition: service_healthy
@@ -171,3 +174,4 @@ services:
 
 volumes:
   reserva-pg:
+  reserva-uploads:

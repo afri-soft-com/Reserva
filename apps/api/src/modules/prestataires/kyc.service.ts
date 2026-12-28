@@ -9,6 +9,9 @@ import {
   docsRequisPour,
   obtenirConfigExigenceKyc,
 } from "./kyc-exigence.service";
+import { effacerPiecesRemplacees, piecesPerdues, signerPieces, verifierPieces } from "../upload/fichiers.service";
+
+const STATUTS_MODIFIABLES = ["BROUILLON", "INFO_MANQUANTE", "REFUSE"];
 
 const CHAMPS_KYC = [
   "kycStatut",
@@ -154,15 +157,18 @@ export async function obtenirMonKyc(utilisateurId: string) {
   for (const cle of CHAMPS_KYC) {
     dossier[cle] = (prestataire as Record<string, unknown>)[cle];
   }
+  const perdues = piecesPerdues(prestataire);
+  for (const cle of perdues) dossier[cle] = null; // l'application propose alors « Ajouter »
 
   return {
     prestataireId: prestataire.id,
     statut: prestataire.statut,
     categorie: prestataire.categorie,
-    ...dossier,
+    ...signerPieces(dossier),
     checklist,
     documentsDisponibles: DOCUMENTS_KYC_DISPO,
-    peutModifier: ["BROUILLON", "INFO_MANQUANTE", "REFUSE"].includes(prestataire.kycStatut),
+    peutModifier:
+      STATUTS_MODIFIABLES.includes(prestataire.kycStatut) || (prestataire.kycStatut === "VALIDE" && perdues.length > 0),
     peutSoumettre: checklist.complet && ["BROUILLON", "INFO_MANQUANTE", "REFUSE"].includes(prestataire.kycStatut),
   };
 }
@@ -172,13 +178,17 @@ export async function mettreAJourKyc(utilisateurId: string, input: MettreAJourKy
   const prestataire = await prisma.prestataire.findUnique({ where: { utilisateurId } });
   if (!prestataire) throw new ErreurNonTrouve("Profil prestataire non trouvé");
 
-  if (!["BROUILLON", "INFO_MANQUANTE", "REFUSE"].includes(prestataire.kycStatut)) {
+  // Dossier validé : seules les pièces perdues peuvent être renvoyées, le reste ne bouge pas.
+  const renvoi = prestataire.kycStatut === "VALIDE" ? piecesPerdues(prestataire) : [];
+  if (!STATUTS_MODIFIABLES.includes(prestataire.kycStatut) && renvoi.length === 0) {
     throw new ErreurInterdit("Le dossier KYC ne peut plus être modifié tant qu'il est en revue ou validé");
   }
 
   const data: Record<string, unknown> = {};
-  for (const [cle, valeur] of Object.entries(input)) {
-    if (valeur !== undefined) data[cle] = valeur === null ? null : valeur;
+  for (const [cle, valeur] of Object.entries(verifierPieces(utilisateurId, input, prestataire))) {
+    if (valeur === undefined) continue;
+    if (renvoi.length > 0 && (!valeur || !(renvoi as string[]).includes(cle))) continue;
+    data[cle] = valeur;
   }
 
   // Repasse en brouillon si on corrige après refus / info manquante
@@ -188,6 +198,7 @@ export async function mettreAJourKyc(utilisateurId: string, input: MettreAJourKy
   }
 
   await prisma.prestataire.update({ where: { id: prestataire.id }, data });
+  await effacerPiecesRemplacees(utilisateurId, prestataire);
   return obtenirMonKyc(utilisateurId);
 }
 
@@ -196,7 +207,10 @@ export async function soumettreKyc(utilisateurId: string) {
   const prestataire = await prisma.prestataire.findUnique({ where: { utilisateurId } });
   if (!prestataire) throw new ErreurNonTrouve("Profil prestataire non trouvé");
 
-  if (!["BROUILLON", "INFO_MANQUANTE", "REFUSE"].includes(prestataire.kycStatut)) {
+  // L'application enregistre puis soumet : après un renvoi de pièces perdues, il n'y a rien à revoir.
+  if (prestataire.kycStatut === "VALIDE") return obtenirMonKyc(utilisateurId);
+
+  if (!STATUTS_MODIFIABLES.includes(prestataire.kycStatut)) {
     throw new ErreurValidation("Ce dossier KYC a déjà été soumis ou validé");
   }
 
@@ -264,7 +278,7 @@ export async function obtenirDossierKycAdmin(prestataireId: string) {
     include: { utilisateur: { select: { nom: true, telephone: true, email: true, creeLe: true } } },
   });
   if (!prestataire) throw new ErreurNonTrouve("Prestataire non trouvé");
-  return { ...prestataire, checklist: await construireChecklist(prestataire) };
+  return { ...signerPieces(prestataire), checklist: await construireChecklist(prestataire) };
 }
 
 /** [ADMIN] Valider / demander infos / refuser le KYC */

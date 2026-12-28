@@ -63,7 +63,8 @@ export default function PageAdminPublicites() {
   const [editionId, setEditionId] = useState<string | null>(null);
   const [formulaire, setFormulaire] = useState<Formulaire>(FORMULAIRE_VIDE);
   const [soumission, setSoumission] = useState(false);
-  const [uploadFichier, setUploadFichier] = useState<File | null>(null);
+  // Un fichier envoyé n'est lisible par tous qu'une fois la publicité enregistrée : aperçu local en attendant.
+  const [apercu, setApercu] = useState<{ url: string; local: string } | null>(null);
   const [uploadChargement, setUploadChargement] = useState(false);
   const refInputFichier = useRef<HTMLInputElement>(null);
   const [recherche, setRecherche] = useState("");
@@ -105,7 +106,6 @@ export default function PageAdminPublicites() {
   function ouvrirCreation() {
     setFormulaire(FORMULAIRE_VIDE);
     setEditionId(null);
-    setUploadFichier(null);
     setAfficherFormulaire(true);
   }
 
@@ -125,7 +125,6 @@ export default function PageAdminPublicites() {
       annonceurNom: pub.annonceurNom || "",
     });
     setEditionId(pub.id);
-    setUploadFichier(null);
     setAfficherFormulaire(true);
   }
 
@@ -328,10 +327,10 @@ export default function PageAdminPublicites() {
                     onChange={async (e) => {
                       const fichier = e.target.files?.[0];
                       if (!fichier) return;
-                      setUploadFichier(fichier);
                       setUploadChargement(true);
                       try {
                         const url = await uploaderImage(fichier);
+                        setApercu({ url, local: URL.createObjectURL(fichier) });
                         setFormulaire({ ...formulaire, imageUrl: url });
                         toastSucces("Image uploadée avec succès.");
                       } catch (err) {
@@ -348,7 +347,7 @@ export default function PageAdminPublicites() {
               </div>
               {formulaire.imageUrl && (
                 <div className="flex items-center gap-2">
-                  <img src={urlImage(formulaire.imageUrl)} alt="Aperçu" className="h-16 w-16 rounded-lg object-cover" />
+                  <img src={apercu?.url === formulaire.imageUrl ? apercu.local : urlImage(formulaire.imageUrl)} alt="Aperçu" className="h-16 w-16 rounded-lg object-cover" />
                   <span className="truncate text-sm text-gray-500">{formulaire.imageUrl}</span>
                 </div>
               )}

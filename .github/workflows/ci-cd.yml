@@ -191,6 +191,7 @@ jobs:
           exit 1
       - name: Vitest + intégration + smoke + OpenAPI + perf
         run: |
+          PIN_TEST_DB=1 NODE_ENV=development DATABASE_URL="$DATABASE_URL_CORE" npm run test --workspace=apps/api -- src/modules/upload/fichiers.db.test.ts
           npm run ci:regression
           GATEWAY_URL=http://127.0.0.1:4000/api npm run test:integration:all
           PIN_TEST_DB=1 NODE_ENV=development DATABASE_URL="$DATABASE_URL_CORE" npm run test --workspace=apps/api -- src/modules/auth/pin.db.test.ts src/modules/auth/compte-afrisoft.db.test.ts src/modules/auth/suppression-afrisoft.db.test.ts

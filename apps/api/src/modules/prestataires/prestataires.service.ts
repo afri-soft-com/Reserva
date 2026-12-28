@@ -7,6 +7,7 @@ import {
   estBloqueDocuments,
   statutExigencePourPrestataire,
 } from "./kyc-exigence.service";
+import { effacerPiecesRemplacees, signerPieces, verifierPieces } from "../upload/fichiers.service";
 
 /** Crée un profil prestataire pour l'utilisateur connecté (passe son rôle à PRESTATAIRE en attente de validation) */
 export async function creerProfilPrestataire(utilisateurId: string, input: CreerPrestataireInput) {
@@ -21,7 +22,7 @@ export async function creerProfilPrestataire(utilisateurId: string, input: Creer
   const prestataire = await prisma.prestataire.create({
     data: {
       utilisateurId,
-      ...input,
+      ...verifierPieces(utilisateurId, input),
       categorie: input.categorie.trim().toUpperCase(),
       statut: "EN_ATTENTE_VALIDATION",
     },
@@ -31,7 +32,7 @@ export async function creerProfilPrestataire(utilisateurId: string, input: Creer
   // limité tant que le statut n'est pas APPROUVE (vérifié au niveau des routes sensibles).
   await prisma.utilisateur.update({ where: { id: utilisateurId }, data: { role: "PRESTATAIRE" } });
 
-  return prestataire;
+  return signerPieces(prestataire);
 }
 
 /** Récupère le profil prestataire de l'utilisateur connecté */
@@ -59,7 +60,7 @@ export async function obtenirMonProfilPrestataire(utilisateurId: string) {
     }
   }
   return {
-    ...prestataire,
+    ...signerPieces(prestataire),
     exigenceDocuments,
     activationRequise,
     activationCanaux,
@@ -80,7 +81,12 @@ export async function modifierProfilPrestataire(utilisateurId: string, input: Mo
     input = { ...input, categorie: input.categorie.trim().toUpperCase() };
   }
 
-  return prisma.prestataire.update({ where: { id: prestataire.id }, data: input });
+  const misAJour = await prisma.prestataire.update({
+    where: { id: prestataire.id },
+    data: verifierPieces(utilisateurId, input, prestataire),
+  });
+  if (input.documentJustificatifUrl) await effacerPiecesRemplacees(utilisateurId, prestataire);
+  return signerPieces(misAJour);
 }
 
 /** [ADMIN] Liste les prestataires en attente de validation */
