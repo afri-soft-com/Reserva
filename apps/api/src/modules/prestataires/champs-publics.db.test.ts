@@ -60,7 +60,7 @@ describe.skipIf(!actif)("champs publics d'un prestataire", () => {
 
   beforeAll(async () => {
     const creer = (role: string) =>
-      prisma.utilisateur.create({ data: { telephone: numero(), nom: "Essai champs", telephoneVerifie: true, role } });
+      prisma.utilisateur.create({ data: { telephone: numero(), nom: "Essai champs", telephoneVerifie: true, role, pinHash: SECRET } });
     pro = await creer("PRESTATAIRE");
     client = await creer("CLIENT");
     const p = await prisma.prestataire.create({
@@ -146,6 +146,19 @@ describe.skipIf(!actif)("champs publics d'un prestataire", () => {
     verifier(detail);
     complet(detail.donnees.prestataire);
     expect(detail.donnees.prestataire.utilisateurId).toBe(pro.id);
+  });
+
+  it("l'empreinte du PIN ne sort jamais, même vers son propriétaire", async () => {
+    const r = await fetch(`${base}/api/auth/photo`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", Authorization: `Bearer ${session(client, "CLIENT")}` },
+      body: JSON.stringify({ photoUrl: "https://exemple.cd/p.jpg" }),
+    });
+    const { donnees } = (await r.json()) as { donnees: Record<string, unknown> };
+    expect(donnees).toMatchObject({ id: client.id, photoUrl: "https://exemple.cd/p.jpg" });
+    expect(donnees).not.toHaveProperty("bloqueJusquA");
+    const reponse = app.get("json replacer") as (cle: string, valeur: unknown) => unknown;
+    expect(JSON.stringify({ a: [{ pinHash: SECRET, nom: "x" }] }, reponse)).toBe('{"a":[{"nom":"x"}]}');
   });
 
   it("le prestataire voit toujours son propre dossier", async () => {

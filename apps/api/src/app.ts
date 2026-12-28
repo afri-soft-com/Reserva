@@ -16,6 +16,9 @@ import { servirFichier } from "./modules/upload/fichiers.service";
 
 export const app = express();
 
+// Filet de sécurité : jamais dans une réponse, même si un service renvoie une ligne complète.
+app.set("json replacer", (cle: string, valeur: unknown) => (cle === "pinHash" ? undefined : valeur));
+
 app.use(
   helmet({
     contentSecurityPolicy: {
