@@ -12,10 +12,10 @@ import type { Request, Response } from "express";
 import { env } from "../../config/env";
 import { prisma } from "../../config/prisma";
 import { asyncHandler } from "../../middlewares/erreurs";
+import { DOSSIER_FICHIERS, fichiersEnvoyesPar } from "../upload/fichiers.service";
 
 const TOLERANCE_SECONDES = 300;
 const DELAI_SERVICE_MS = 5000;
-const DOSSIER_FICHIERS = path.join(__dirname, "../../../uploads");
 
 type Action = "verifier" | "supprimer";
 type Tx = Prisma.TransactionClient;
@@ -209,6 +209,7 @@ async function effacer(tx: Tx, utilisateurId: string): Promise<string[]> {
 
   // Une adresse de photo est du texte libre : ne jamais effacer un fichier encore utilisé par quelqu'un d'autre.
   const noms = new Set(textes.flatMap((t) => [...(t ?? "").matchAll(/\/uploads\/([\w-]+\.\w+)/g)].map((m) => m[1])));
+  for (const nom of await fichiersEnvoyesPar(utilisateurId)) noms.add(nom);
   const inutiles: string[] = [];
   for (const nom of noms) if (!(await encoreUtilise(tx, nom))) inutiles.push(nom);
   return inutiles;
