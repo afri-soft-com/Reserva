@@ -71,7 +71,8 @@ export const schemaAuthAfrisoft = schemaApplicationAfrisoft.extend({
 });
 export const schemaLierAfrisoft = z.object({
   ticket: z.string().min(20).max(2000),
-  pin: z.string().regex(/^\d{4}$/, "Le code PIN doit contenir 4 chiffres"),
+  /** Inutile si le compte est prouvé par Google ou Apple. */
+  pin: z.string().regex(/^\d{4}$/, "Le code PIN doit contenir 4 chiffres").optional(),
   accord: z.literal(true),
 });
 

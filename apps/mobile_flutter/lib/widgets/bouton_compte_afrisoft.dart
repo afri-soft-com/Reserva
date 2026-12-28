@@ -6,54 +6,61 @@ import '../theme.dart';
 import 'champ.dart';
 import 'toast.dart';
 
+/// Téléphone, Google ou Apple : tous ouvrent le même Compte AfriSoft.
+/// Rend la session, ou null si la personne a annulé.
+Future<Map<String, dynamic>?> continuerAvecAfrisoft(
+  BuildContext context,
+  ConfigurationAfrisoft config, {
+  String? moyen,
+  String? telephone,
+}) async {
+  final data = await CompteAfrisoftService.connecter(config, moyen: moyen, telephone: telephone);
+  if (data == null || data['liaisonRequise'] != true || !context.mounted) return data;
+  return showDialog<Map<String, dynamic>>(
+    context: context,
+    barrierDismissible: false,
+    builder: (_) => DialogueLiaisonAfrisoft(
+      ticket: data['ticket'] as String,
+      telephone: data['telephone'] as String,
+      pinDemande: data['pinDemande'] != false,
+    ),
+  );
+}
+
 /// Bouton « Continuer avec le Compte AfriSoft ». Invisible tant que le serveur ne l'allume pas.
 class BoutonCompteAfrisoft extends StatefulWidget {
+  final ConfigurationAfrisoft? config;
   final bool actif;
+
+  /// Après un échec ou une annulation : le service est peut-être en panne, on relit les réglages.
+  final VoidCallback? onEchec;
 
   /// Reçoit la session, comme pour Google et Apple.
   final Future<void> Function(Map<String, dynamic> data) onSession;
 
-  const BoutonCompteAfrisoft({super.key, required this.onSession, this.actif = true});
+  const BoutonCompteAfrisoft({super.key, required this.config, required this.onSession, this.actif = true, this.onEchec});
 
   @override
   State<BoutonCompteAfrisoft> createState() => _BoutonCompteAfrisoftState();
 }
 
 class _BoutonCompteAfrisoftState extends State<BoutonCompteAfrisoft> {
-  ConfigurationAfrisoft? _config;
   bool _chargement = false;
-
-  @override
-  void initState() {
-    super.initState();
-    CompteAfrisoftService.configuration().then((c) {
-      if (mounted && c != null) setState(() => _config = c);
-    });
-  }
 
   Future<void> _continuer() async {
     setState(() => _chargement = true);
     try {
-      var data = await CompteAfrisoftService.connecter(_config!);
-      if (data != null && data['liaisonRequise'] == true) {
-        if (!mounted) return;
-        data = await showDialog<Map<String, dynamic>>(
-          context: context,
-          barrierDismissible: false,
-          builder: (_) => DialogueLiaisonAfrisoft(
-            ticket: data!['ticket'] as String,
-            telephone: data['telephone'] as String,
-          ),
-        );
-      }
+      final data = await continuerAvecAfrisoft(context, widget.config!);
       if (!mounted) return;
       if (data == null) {
         ToastWidget.show(context, 'Connexion AfriSoft annulée');
+        widget.onEchec?.call();
         return;
       }
       await widget.onSession(data);
     } catch (e) {
       if (mounted) ToastWidget.show(context, messageErreur(e), type: 'erreur');
+      widget.onEchec?.call();
     } finally {
       if (mounted) setState(() => _chargement = false);
     }
@@ -61,7 +68,7 @@ class _BoutonCompteAfrisoftState extends State<BoutonCompteAfrisoft> {
 
   @override
   Widget build(BuildContext context) {
-    if (_config == null) return const SizedBox.shrink();
+    if (widget.config == null) return const SizedBox.shrink();
     return Padding(
       padding: const EdgeInsets.only(top: 12),
       child: SizedBox(
@@ -102,12 +109,15 @@ class _BoutonCompteAfrisoftState extends State<BoutonCompteAfrisoft> {
 
 String messageErreur(Object e) => e.toString().replaceFirst(RegExp(r'^Exception:\s*'), '');
 
-/// Un compte RESERVA existe déjà avec ce numéro : on ne le lie qu'avec l'accord de la personne et son PIN.
+/// Un compte RESERVA existe déjà : on ne le lie qu'avec l'accord de la personne, et son PIN si seul le numéro correspond.
 class DialogueLiaisonAfrisoft extends StatefulWidget {
   final String ticket;
   final String telephone;
 
-  const DialogueLiaisonAfrisoft({super.key, required this.ticket, required this.telephone});
+  /// Faux si le même compte Google ou Apple prouve déjà que le compte est à cette personne.
+  final bool pinDemande;
+
+  const DialogueLiaisonAfrisoft({super.key, required this.ticket, required this.telephone, this.pinDemande = true});
 
   @override
   State<DialogueLiaisonAfrisoft> createState() => _DialogueLiaisonAfrisoftState();
@@ -131,7 +141,7 @@ class _DialogueLiaisonAfrisoftState extends State<DialogueLiaisonAfrisoft> {
       _erreur = null;
     });
     try {
-      final data = await ApiAuth.lierAfrisoft(widget.ticket, _pin.text);
+      final data = await ApiAuth.lierAfrisoft(widget.ticket, widget.pinDemande ? _pin.text : null);
       if (mounted) Navigator.pop(context, data);
     } catch (e) {
       if (!mounted) return;
@@ -146,7 +156,7 @@ class _DialogueLiaisonAfrisoftState extends State<DialogueLiaisonAfrisoft> {
 
   @override
   Widget build(BuildContext context) {
-    final pret = _accord && _pin.text.length == 4 && !_chargement;
+    final pret = _accord && (!widget.pinDemande || _pin.text.length == 4) && !_chargement;
     return AlertDialog(
       scrollable: true,
       title: const Text('Relier votre compte RESERVA'),
@@ -154,9 +164,13 @@ class _DialogueLiaisonAfrisoftState extends State<DialogueLiaisonAfrisoft> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text('Un compte RESERVA existe déjà avec le ${widget.telephone}. Saisissez votre PIN RESERVA pour le relier.'),
+          Text(widget.pinDemande
+              ? 'Un compte RESERVA existe déjà avec le ${widget.telephone}. Saisissez votre PIN RESERVA pour le relier.'
+              : 'Vous avez déjà un compte RESERVA ouvert avec Google ou Apple. Voulez-vous le relier ?'),
           const SizedBox(height: 16),
-          Champ(
+          if (!widget.pinDemande && _erreur != null)
+            Text(_erreur!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          if (widget.pinDemande) Champ(
             libelle: 'PIN RESERVA',
             placeholder: '••••',
             controller: _pin,

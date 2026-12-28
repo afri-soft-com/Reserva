@@ -7,6 +7,7 @@ import 'package:reserva/models/models.dart';
 import 'package:reserva/providers/auth_provider.dart';
 import 'package:reserva/providers/langue_provider.dart';
 import 'package:reserva/router.dart';
+import 'package:reserva/screens/auth/bienvenue_screen.dart';
 import 'package:reserva/services/compte_afrisoft_service.dart';
 import 'package:reserva/widgets/bouton_compte_afrisoft.dart';
 
@@ -25,7 +26,8 @@ void main() {
     'adresse': 'https://compte.example/oidc/auth',
     'clientId': 'app1',
     'retour': 'https://api.example/api/auth/afrisoft/retour/client',
-    'scope': 'openid profile phone offline_access',
+    'scope': 'openid profile phone identities offline_access',
+    'moyens': ['telephone', 'google'],
   };
 
   setUp(() => AppFlavorConfig.initialiser(AppFlavor.client));
@@ -55,6 +57,31 @@ void main() {
     expect(CompteAfrisoftService.aleatoire(), isNot(v));
   });
 
+  test('chaque bouton mène au même Compte AfriSoft', () {
+    final c = ConfigurationAfrisoft.lire(reglages)!;
+    expect([c.propose('google'), c.propose('apple')], [true, false]);
+    Map<String, String> q({String? moyen, String? telephone}) =>
+        CompteAfrisoftService.adresseConnexion(c, verificateur: 'v', etat: 'e', moyen: moyen, telephone: telephone)
+            .queryParameters;
+    expect(q(moyen: 'google')['direct_sign_in'], 'social:google');
+    expect(q(moyen: 'apple')['direct_sign_in'], 'social:apple');
+    expect(q(telephone: '+243 970 000 000')['login_hint'], '243970000000');
+    expect(q().containsKey('direct_sign_in') || q().containsKey('login_hint'), isFalse);
+    expect(q(moyen: 'google')['client_id'], q(telephone: '243970000000')['client_id']);
+  });
+
+  testWidgets('compte prouvé par Google ou Apple : accord demandé, pas de PIN', (tester) async {
+    await tester.pumpWidget(const MaterialApp(
+      home: Scaffold(body: DialogueLiaisonAfrisoft(ticket: 't', telephone: '+243970000000', pinDemande: false)),
+    ));
+    FilledButton bouton() => tester.widget(find.widgetWithText(FilledButton, 'Relier'));
+    expect(find.byType(TextFormField), findsNothing);
+    expect(bouton().onPressed, isNull);
+    await tester.tap(find.byType(CheckboxListTile));
+    await tester.pump();
+    expect(bouton().onPressed, isNotNull);
+  });
+
   test('retour : autre demande refusée, annulation reconnue', () {
     const l = 'com.reserva.client://afrisoft';
     expect(CompteAfrisoftService.lireRetour('$l?code=abc&state=e1', 'e1'), 'abc');
@@ -72,9 +99,29 @@ void main() {
   });
 
   testWidgets('bouton caché quand le serveur ne répond pas', (tester) async {
-    await tester.pumpWidget(MaterialApp(home: Scaffold(body: BoutonCompteAfrisoft(onSession: (_) async {}))));
+    await tester.pumpWidget(MaterialApp(home: Scaffold(body: BoutonCompteAfrisoft(config: null, onSession: (_) async {}))));
     await tester.pump(const Duration(seconds: 1));
     expect(find.byType(OutlinedButton), findsNothing);
+  });
+
+  testWidgets('accueil : allumé, Apple apparaît et le compte unique est annoncé ; éteint, rien ne change', (tester) async {
+    tester.view.physicalSize = const Size(1200, 2000); // La police des tests est très large.
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.reset);
+    final duServeur = CompteAfrisoftService.lireConfiguration;
+    addTearDown(() => CompteAfrisoftService.lireConfiguration = duServeur);
+    for (final actif in [false, true]) {
+      CompteAfrisoftService.lireConfiguration = () async => ConfigurationAfrisoft.lire({
+            ...reglages,
+            'actif': actif,
+            'moyens': ['telephone', 'google', 'apple'],
+          });
+      await tester.pumpWidget(MaterialApp(key: ValueKey(actif), home: const BienvenueScreen()));
+      await tester.pumpAndSettle();
+      expect(find.text('Continuer avec Google'), findsOneWidget);
+      expect(find.text('Continuer avec Apple'), actif ? findsOneWidget : findsNothing);
+      expect(find.textContaining('le même Compte AfriSoft'), actif ? findsOneWidget : findsNothing);
+    }
   });
 
   testWidgets('liaison : accord et PIN, toujours les deux', (tester) async {

@@ -6,6 +6,7 @@ import '../../providers/langue_provider.dart';
 import '../../services/api_auth.dart';
 import '../../services/api_client.dart';
 import '../../services/apple_auth_service.dart';
+import '../../services/compte_afrisoft_service.dart';
 import '../../services/google_auth_service.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/models.dart';
@@ -32,6 +33,16 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
   bool _chargement = false;
   bool _chargementGoogle = false;
   bool _chargementApple = false;
+  ConfigurationAfrisoft? _afrisoft;
+
+  /// Compte AfriSoft allumé : chaque bouton y mène. Éteint ou en panne : ancienne connexion.
+  Future<void> _lireAfrisoft() async {
+    final c = await CompteAfrisoftService.configuration();
+    if (mounted) setState(() => _afrisoft = c);
+  }
+
+  Future<Map<String, dynamic>?> _parAfrisoft({String? moyen, String? telephone}) =>
+      continuerAvecAfrisoft(context, _afrisoft!, moyen: moyen, telephone: telephone);
   /// Mode déverrouillage : téléphone mémorisé, focus PIN.
   bool _modeDeverrouillage = false;
   bool _pret = false;
@@ -40,6 +51,7 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
   void initState() {
     super.initState();
     _chargerDernierTelephone();
+    _lireAfrisoft();
   }
 
   Future<void> _chargerDernierTelephone() async {
@@ -138,6 +150,7 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
         'etape': 'PIN',
         'telephone': utilisateur.telephone,
         'depuisGoogle': true,
+        'demanderNom': utilisateur.nom == CompteAfrisoftService.nomProvisoire,
       });
     } else {
       ToastWidget.show(context, 'Bienvenue ${utilisateur.nom}', type: 'succes');
@@ -148,16 +161,23 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
   Future<void> _continuerAvecGoogle() async {
     setState(() => _chargementGoogle = true);
     try {
-      final idToken = await GoogleAuthService.obtenirIdToken();
-      if (idToken == null) {
+      final Map<String, dynamic>? data;
+      if (_afrisoft?.propose('google') ?? false) {
+        data = await _parAfrisoft(moyen: 'google');
+      } else {
+        final idToken = await GoogleAuthService.obtenirIdToken();
+        data = idToken == null ? null : await ApiAuth.connexionGoogle(idToken, role: AppFlavorConfig.roleApi);
+      }
+      if (data == null) {
         if (mounted) ToastWidget.show(context, 'Connexion Google annulée');
+        _lireAfrisoft();
         return;
       }
-      final data = await ApiAuth.connexionGoogle(idToken, role: AppFlavorConfig.roleApi);
       await _apresOAuth(data);
     } catch (e) {
       if (mounted) {
         ToastWidget.show(context, GoogleAuthService.messageErreur(e), type: 'erreur');
+        _lireAfrisoft();
       }
     } finally {
       if (mounted) setState(() => _chargementGoogle = false);
@@ -167,20 +187,25 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
   Future<void> _continuerAvecApple() async {
     setState(() => _chargementApple = true);
     try {
-      final cred = await AppleAuthService.obtenirCredentials();
-      if (cred == null) {
+      final Map<String, dynamic>? data;
+      if (_afrisoft?.propose('apple') ?? false) {
+        data = await _parAfrisoft(moyen: 'apple');
+      } else {
+        final cred = await AppleAuthService.obtenirCredentials();
+        data = cred == null
+            ? null
+            : await ApiAuth.connexionApple(cred.identityToken, nom: cred.nom, role: AppFlavorConfig.roleApi);
+      }
+      if (data == null) {
         if (mounted) ToastWidget.show(context, 'Connexion Apple annulée');
+        _lireAfrisoft();
         return;
       }
-      final data = await ApiAuth.connexionApple(
-        cred.identityToken,
-        nom: cred.nom,
-        role: AppFlavorConfig.roleApi,
-      );
       await _apresOAuth(data);
     } catch (e) {
       if (mounted) {
         ToastWidget.show(context, AppleAuthService.messageErreur(e), type: 'erreur');
+        _lireAfrisoft();
       }
     } finally {
       if (mounted) setState(() => _chargementApple = false);
@@ -330,6 +355,8 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
           ),
           // Un compte ouvert avec AfriSoft peut ne pas avoir de PIN.
           BoutonCompteAfrisoft(
+            config: _afrisoft,
+            onEchec: _lireAfrisoft,
             actif: !_chargement && !_chargementGoogle && !_chargementApple,
             onSession: _apresOAuth,
           ),
@@ -429,7 +456,7 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
                   ),
           ),
         ),
-        if (AppleAuthService.estDisponible) ...[
+        if (AppleAuthService.estDisponible || (_afrisoft?.propose('apple') ?? false)) ...[
           const SizedBox(height: 12),
           SizedBox(
             width: double.infinity,
@@ -460,6 +487,8 @@ class _ConnexionScreenState extends State<ConnexionScreen> {
           ),
         ],
         BoutonCompteAfrisoft(
+          config: _afrisoft,
+          onEchec: _lireAfrisoft,
           actif: !_chargement && !_chargementGoogle && !_chargementApple,
           onSession: _apresOAuth,
         ),

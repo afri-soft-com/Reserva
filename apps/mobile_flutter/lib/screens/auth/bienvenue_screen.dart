@@ -6,6 +6,7 @@ import '../../models/models.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/api_auth.dart';
 import '../../services/apple_auth_service.dart';
+import '../../services/compte_afrisoft_service.dart';
 import '../../services/google_auth_service.dart';
 import '../../theme.dart';
 import '../../widgets/bouton_compte_afrisoft.dart';
@@ -24,13 +25,32 @@ class _BienvenueScreenState extends State<BienvenueScreen> {
   final _telephoneCtrl = TextEditingController(text: '+243');
   bool _chargementGoogle = false;
   bool _chargementApple = false;
+  bool _chargementTelephone = false;
   bool _accepteLegal = false;
+  ConfigurationAfrisoft? _afrisoft;
+
+  /// Compte AfriSoft allumé : chaque bouton y mène. Éteint ou en panne : ancienne connexion.
+  Future<void> _lireAfrisoft() async {
+    final c = await CompteAfrisoftService.configuration();
+    if (mounted) setState(() => _afrisoft = c);
+  }
+
+  Future<Map<String, dynamic>?> _parAfrisoft({String? moyen, String? telephone}) =>
+      continuerAvecAfrisoft(context, _afrisoft!, moyen: moyen, telephone: telephone);
+
+  @override
+  void initState() {
+    super.initState();
+    _lireAfrisoft();
+  }
 
   @override
   void dispose() {
     _telephoneCtrl.dispose();
     super.dispose();
   }
+
+  bool get _occupe => _chargementTelephone || _chargementGoogle || _chargementApple;
 
   bool _assurerLegal() {
     if (_accepteLegal) return true;
@@ -42,14 +62,32 @@ class _BienvenueScreenState extends State<BienvenueScreen> {
     return false;
   }
 
-  void _continuer() {
+  Future<void> _continuer() async {
     if (!_assurerLegal()) return;
     final tel = _telephoneCtrl.text.trim();
     if (tel.replaceAll(RegExp(r'\D'), '').length < 11) {
       ToastWidget.show(context, 'Numéro de téléphone invalide', type: 'erreur');
       return;
     }
-    context.push('/inscription', extra: tel);
+    if (_afrisoft == null) {
+      context.push('/inscription', extra: tel);
+      return;
+    }
+    setState(() => _chargementTelephone = true);
+    try {
+      final data = await _parAfrisoft(telephone: tel);
+      if (data != null) {
+        await _apresOAuth(data);
+      } else {
+        if (mounted) ToastWidget.show(context, 'Connexion annulée');
+        _lireAfrisoft();
+      }
+    } catch (e) {
+      if (mounted) ToastWidget.show(context, messageErreur(e), type: 'erreur');
+      _lireAfrisoft();
+    } finally {
+      if (mounted) setState(() => _chargementTelephone = false);
+    }
   }
 
   Future<void> _apresOAuth(Map<String, dynamic> data) async {
@@ -72,6 +110,7 @@ class _BienvenueScreenState extends State<BienvenueScreen> {
         'etape': 'PIN',
         'telephone': utilisateur.telephone,
         'depuisGoogle': true,
+        'demanderNom': utilisateur.nom == CompteAfrisoftService.nomProvisoire,
       });
     } else {
       ToastWidget.show(context, 'Bienvenue ${utilisateur.nom}', type: 'succes');
@@ -83,16 +122,23 @@ class _BienvenueScreenState extends State<BienvenueScreen> {
     if (!_assurerLegal()) return;
     setState(() => _chargementGoogle = true);
     try {
-      final idToken = await GoogleAuthService.obtenirIdToken();
-      if (idToken == null) {
+      final Map<String, dynamic>? data;
+      if (_afrisoft?.propose('google') ?? false) {
+        data = await _parAfrisoft(moyen: 'google');
+      } else {
+        final idToken = await GoogleAuthService.obtenirIdToken();
+        data = idToken == null ? null : await ApiAuth.connexionGoogle(idToken, role: AppFlavorConfig.roleApi);
+      }
+      if (data == null) {
         if (mounted) ToastWidget.show(context, 'Connexion Google annulée');
+        _lireAfrisoft();
         return;
       }
-      final data = await ApiAuth.connexionGoogle(idToken, role: AppFlavorConfig.roleApi);
       await _apresOAuth(data);
     } catch (e) {
       if (mounted) {
         ToastWidget.show(context, GoogleAuthService.messageErreur(e), type: 'erreur');
+        _lireAfrisoft();
       }
     } finally {
       if (mounted) setState(() => _chargementGoogle = false);
@@ -103,20 +149,25 @@ class _BienvenueScreenState extends State<BienvenueScreen> {
     if (!_assurerLegal()) return;
     setState(() => _chargementApple = true);
     try {
-      final cred = await AppleAuthService.obtenirCredentials();
-      if (cred == null) {
+      final Map<String, dynamic>? data;
+      if (_afrisoft?.propose('apple') ?? false) {
+        data = await _parAfrisoft(moyen: 'apple');
+      } else {
+        final cred = await AppleAuthService.obtenirCredentials();
+        data = cred == null
+            ? null
+            : await ApiAuth.connexionApple(cred.identityToken, nom: cred.nom, role: AppFlavorConfig.roleApi);
+      }
+      if (data == null) {
         if (mounted) ToastWidget.show(context, 'Connexion Apple annulée');
+        _lireAfrisoft();
         return;
       }
-      final data = await ApiAuth.connexionApple(
-        cred.identityToken,
-        nom: cred.nom,
-        role: AppFlavorConfig.roleApi,
-      );
       await _apresOAuth(data);
     } catch (e) {
       if (mounted) {
         ToastWidget.show(context, AppleAuthService.messageErreur(e), type: 'erreur');
+        _lireAfrisoft();
       }
     } finally {
       if (mounted) setState(() => _chargementApple = false);
@@ -246,11 +297,12 @@ class _BienvenueScreenState extends State<BienvenueScreen> {
                           gradient: const LinearGradient(colors: [AppCouleurs.primaire, Color(0xFF3B82F6)]),
                         ),
                         child: ElevatedButton(
-                          onPressed: _accepteLegal ? _continuer : null,
+                          onPressed: _accepteLegal && !_occupe ? _continuer : null,
                           style: ElevatedButton.styleFrom(
                             backgroundColor: Colors.transparent,
                             shadowColor: Colors.transparent,
                             foregroundColor: Colors.white,
+                            disabledForegroundColor: Colors.white70,
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                           ),
                           child: const Row(
@@ -279,9 +331,7 @@ class _BienvenueScreenState extends State<BienvenueScreen> {
                       width: double.infinity,
                       height: 52,
                       child: OutlinedButton(
-                        onPressed: (!_accepteLegal || _chargementGoogle || _chargementApple)
-                            ? null
-                            : _continuerAvecGoogle,
+                        onPressed: !_accepteLegal || _occupe ? null : _continuerAvecGoogle,
                         style: OutlinedButton.styleFrom(
                           foregroundColor: AppCouleurs.primaire,
                           backgroundColor: AppCouleurs.blanc,
@@ -307,19 +357,18 @@ class _BienvenueScreenState extends State<BienvenueScreen> {
                               ),
                       ),
                     ),
-                    if (AppleAuthService.estDisponible) ...[
+                    if (AppleAuthService.estDisponible || (_afrisoft?.propose('apple') ?? false)) ...[
                       const SizedBox(height: 12),
                       SizedBox(
                         width: double.infinity,
                         height: 52,
                         child: ElevatedButton(
-                          onPressed: (!_accepteLegal || _chargementGoogle || _chargementApple)
-                              ? null
-                              : _continuerAvecApple,
+                          onPressed: !_accepteLegal || _occupe ? null : _continuerAvecApple,
                           style: ElevatedButton.styleFrom(
                             backgroundColor: Colors.black,
                             foregroundColor: Colors.white,
                             disabledBackgroundColor: Colors.black54,
+                            disabledForegroundColor: Colors.white70,
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
                           ),
                           child: _chargementApple
@@ -342,10 +391,14 @@ class _BienvenueScreenState extends State<BienvenueScreen> {
                         ),
                       ),
                     ],
-                    BoutonCompteAfrisoft(
-                      actif: _accepteLegal && !_chargementGoogle && !_chargementApple,
-                      onSession: _apresOAuth,
-                    ),
+                    if (_afrisoft != null) ...[
+                      const SizedBox(height: 14),
+                      Text(
+                        'Téléphone, Google ou Apple : le même Compte AfriSoft, dans toutes les applications AfriSoft.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: 13, color: AppCouleurs.texteSecondaire, height: 1.35),
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     TextButton(
                       onPressed: () => context.go('/connexion'),

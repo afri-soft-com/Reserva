@@ -8,6 +8,8 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { app } from "../../app";
 import { env } from "../../config/env";
 import { prisma } from "../../config/prisma";
+import { telephoneSynthetiqueApple } from "./apple.service";
+import { telephoneSynthetiqueGoogle } from "./google.service";
 
 const actif = process.env.PIN_TEST_DB === "1";
 const NOM = "Essai AfriSoft";
@@ -18,7 +20,7 @@ describe.skipIf(!actif)("Compte AfriSoft", () => {
   let central: Server;
   let api: Server;
   let base = "";
-  let etat: { sub: string; tel: string; verifie: boolean; audience: string; renouvellement: number; erreur: string };
+  let etat: { sub: string; tel: string; verifie: boolean; audience: string; renouvellement: number; erreur: string; identites: Record<string, { userId: string }>; panneMe: boolean };
 
   const ecouter = async (s: Server) => {
     s.listen(0);
@@ -55,12 +57,16 @@ describe.skipIf(!actif)("Compte AfriSoft", () => {
         if (req.url?.endsWith("/jwks")) return envoyer(200, { keys: [{ ...publicKey.export({ format: "jwk" }), kid: "k" }] });
         if (new URLSearchParams(corps).get("grant_type") === "refresh_token")
           return envoyer(etat.renouvellement, etat.renouvellement === 200 ? { refresh_token: "r2" } : { error: etat.erreur });
+        if (req.url?.endsWith("/me"))
+          return envoyer(etat.panneMe ? 503 : 200, { sub: etat.sub, identities: etat.identites });
+        if (req.url?.endsWith("/sign-in-exp"))
+          return envoyer(200, { socialConnectors: [{ target: "google" }, { target: "apple" }, { target: "autre" }] });
         const id_token = jwt.sign(
           { sub: etat.sub, phone_number: etat.tel, phone_number_verified: etat.verifie, name: NOM },
           privateKey,
           { algorithm: "ES384", keyid: "k", issuer: `${env.COMPTE_AFRISOFT_URL}/oidc`, audience: etat.audience, expiresIn: 600 }
         );
-        envoyer(200, { id_token, refresh_token: "r1" });
+        envoyer(200, { access_token: "a1", id_token, refresh_token: "r1" });
       });
     });
     api = http.createServer(app);
@@ -74,7 +80,7 @@ describe.skipIf(!actif)("Compte AfriSoft", () => {
   });
   beforeEach(() => {
     const n = String(crypto.randomInt(1e7)).padStart(7, "0");
-    etat = { sub: `essai-${n}`, tel: `24398${n}`, verifie: true, audience: "reserva", renouvellement: 200, erreur: "invalid_grant" };
+    etat = { sub: `essai-${n}`, tel: `24398${n}`, verifie: true, audience: "reserva", renouvellement: 200, erreur: "invalid_grant", identites: {}, panneMe: false };
   });
   afterAll(async () => {
     await prisma.compteAfrisoft.deleteMany({ where: { sub: { startsWith: "essai-" } } });
@@ -93,6 +99,78 @@ describe.skipIf(!actif)("Compte AfriSoft", () => {
     const c = await appel("/api/auth/afrisoft/config/pro");
     expect(c.d.retour).toMatch(/\/retour\/pro$/);
     expect(JSON.stringify(c.d)).not.toContain(secret);
+    expect(c.d.moyens).toEqual(["telephone", "google", "apple"]);
+    expect(c.d.scope).toContain("identities");
+  });
+
+  it("service central en panne : bouton éteint, l'ancienne connexion revient", async () => {
+    const url = env.COMPTE_AFRISOFT_URL;
+    Object.assign(env, { COMPTE_AFRISOFT_URL: "http://127.0.0.1:9" });
+    expect((await appel("/api/auth/afrisoft/config/client")).d).toEqual({ actif: false });
+    Object.assign(env, { COMPTE_AFRISOFT_URL: url });
+    expect((await appel("/api/auth/afrisoft/config/client")).d.actif).toBe(true);
+  });
+
+  const google = () => `g-${etat.sub}`;
+  const apple = () => `a-${etat.sub}`;
+
+  it("nouvelle personne avec Google : l'ancien bouton Google retrouvera le même compte", async () => {
+    etat.identites = { google: { userId: google() } };
+    const { d } = await connecter();
+    expect(await prisma.utilisateur.findUniqueOrThrow({ where: { googleId: google() } })).toMatchObject({
+      id: d.utilisateur.id,
+      telephone: `+${etat.tel}`,
+    });
+    etat.identites.apple = { userId: apple() };
+    expect((await connecter()).d.utilisateur.id).toBe(d.utilisateur.id);
+    expect((await prisma.utilisateur.findUniqueOrThrow({ where: { appleId: apple() } })).id).toBe(d.utilisateur.id);
+  });
+
+  it.each(["google", "apple"] as const)("ancien compte %s sans numéro : relié avec l'accord, sans PIN, et reçoit le vrai numéro", async (moyen) => {
+    const id = moyen === "google" ? google() : apple();
+    const fictif = moyen === "google" ? telephoneSynthetiqueGoogle(id) : telephoneSynthetiqueApple(id);
+    const u = await compte({ telephone: fictif, [`${moyen}Id`]: id, pinHash: null });
+    etat.identites = { [moyen]: { userId: id } };
+    const r = await connecter();
+    expect(r.d).toMatchObject({ liaisonRequise: true, pinDemande: false, telephone: `+${etat.tel}` });
+    expect(r.d.token).toBeUndefined();
+    expect((await appel("/api/auth/afrisoft/lier", { ticket: r.d.ticket })).statut).toBe(400);
+    const l = await appel("/api/auth/afrisoft/lier", { ticket: r.d.ticket, accord: true });
+    expect(l.d.utilisateur).toMatchObject({ id: u.id, telephone: `+${etat.tel}` });
+    expect(await session(l.d.token)).toBe(204);
+  });
+
+  it("numéro seul : le PIN reste obligatoire", async () => {
+    await compte();
+    etat.identites = { google: { userId: google() } };
+    const r = await connecter();
+    expect(r.d.pinDemande).toBe(true);
+    expect((await appel("/api/auth/afrisoft/lier", { ticket: r.d.ticket, accord: true })).statut).toBe(400);
+    await appel("/api/auth/afrisoft/lier", { ticket: r.d.ticket, pin: "1234", accord: true });
+    expect((await prisma.utilisateur.findUniqueOrThrow({ where: { telephone: `+${etat.tel}` } })).googleId).toBe(google());
+  });
+
+  it("un compte par numéro et un autre par Google : rien n'est réuni tout seul", async () => {
+    await compte();
+    await compte({ telephone: telephoneSynthetiqueGoogle(google()), googleId: google() });
+    etat.identites = { google: { userId: google() } };
+    expect((await connecter()).code).toBe("AFRISOFT_PLUSIEURS_COMPTES");
+  });
+
+  it("administrateur retrouvé par Google : refusé", async () => {
+    await compte({ telephone: telephoneSynthetiqueGoogle(google()), googleId: google(), role: "ADMIN" });
+    etat.identites = { google: { userId: google() } };
+    expect((await connecter()).code).toBe("AFRISOFT_ADMIN");
+  });
+
+  it("identifiants illisibles : aucun compte créé ; une personne déjà reliée entre quand même", async () => {
+    etat.panneMe = true;
+    expect((await connecter()).code).toBe("AFRISOFT_INDISPONIBLE");
+    expect(await prisma.utilisateur.count({ where: { telephone: `+${etat.tel}` } })).toBe(0);
+    etat.panneMe = false;
+    await connecter();
+    etat.panneMe = true;
+    expect((await connecter()).d.token).toBeTruthy();
   });
 
   it("nouvelle personne : compte créé, puis reconnue", async () => {
