@@ -45,6 +45,12 @@ export const env = {
   COMPTE_AFRISOFT_CLIENT_ID: lireVariable("COMPTE_AFRISOFT_CLIENT_ID", ""),
   COMPTE_AFRISOFT_CLIENT_SECRET: lireVariable("COMPTE_AFRISOFT_CLIENT_SECRET", ""),
   COMPTE_AFRISOFT_RETOUR_URL: lireVariable("COMPTE_AFRISOFT_RETOUR_URL", ""),
+  /** Signature des demandes de suppression envoyées par le Compte AfriSoft. Vide : toutes refusées. */
+  COMPTE_AFRISOFT_SUPPRESSION_CLE: lireVariable("COMPTE_AFRISOFT_SUPPRESSION_CLE", ""),
+  /** Services à prévenir lors d'une suppression */
+  HOTELS_URL: lireVariable("HOTELS_URL", "http://localhost:4102"),
+  BOOKING_URL: lireVariable("BOOKING_URL", "http://localhost:4103"),
+  SERVICE_SECRET: lireVariable("SERVICE_SECRET", "reserva-service-dev"),
   /**
    * E-mail transactionnel (même dispositif que Mova / SENGA, voir email.adapter.ts).
    * SMTP AfriSoft d'abord (dès que SMTP_PASS est posé), bascule automatique sur Resend

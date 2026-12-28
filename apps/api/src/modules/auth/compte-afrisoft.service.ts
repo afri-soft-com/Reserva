@@ -6,11 +6,13 @@
 import crypto from "node:crypto";
 import jwt from "jsonwebtoken";
 import { normaliserTelephone, type RoleUtilisateur } from "@reserva/shared";
-import type { Utilisateur } from "@prisma/client";
+import { Prisma, type Utilisateur } from "@prisma/client";
 import { env } from "../../config/env";
 import { prisma } from "../../config/prisma";
 import { genererToken, type PayloadToken } from "../../middlewares/auth";
-import { ErreurApplication } from "../../utils/erreurs";
+import { ErreurApplication, ErreurValidation } from "../../utils/erreurs";
+import { telephoneSynthetiqueApple } from "./apple.service";
+import { telephoneSynthetiqueGoogle } from "./google.service";
 import { creerCompteVerifie, formaterUtilisateurPublic, verifierPinOuEchouer } from "./auth.service";
 
 export type ApplicationReserva = "client" | "pro";
@@ -20,6 +22,8 @@ const NOUVEL_ESSAI_MS = 60_000;
 const TOLERANCE_PANNE_MS = 24 * 3_600_000;
 const DUREE_TICKET_SECONDES = 600;
 const DELAI_HTTP_MS = 8000;
+const DELAI_ETAT_MS = 3000;
+const DUREE_ETAT_MS = 30_000;
 
 const LIENS_APPLICATION: Record<ApplicationReserva, string> = {
   client: "com.reserva.client://afrisoft",
@@ -33,6 +37,7 @@ const ERREURS = {
   AFRISOFT_TICKET_EXPIRE: [401, "Délai dépassé. Recommencez la connexion."],
   AFRISOFT_NUMERO_NON_VERIFIE: [403, "Votre numéro n'est pas vérifié sur le Compte AfriSoft."],
   AFRISOFT_ASSISTANCE: [409, "Ce numéro ne peut pas être lié automatiquement. Contactez l'assistance."],
+  AFRISOFT_PLUSIEURS_COMPTES: [409, "Vous avez plusieurs comptes RESERVA. Contactez l'assistance pour les réunir."],
   AFRISOFT_ADMIN: [403, "Les comptes administrateurs se connectent avec leur PIN."],
   AFRISOFT_DOUBLE_VERIFICATION: [403, "La double vérification est activée : connectez-vous avec votre PIN."],
   AFRISOFT_COMPTE_BLOQUE: [403, "Ce compte est bloqué pour le moment."],
@@ -48,7 +53,7 @@ function reglages() {
   const clientId = env.COMPTE_AFRISOFT_CLIENT_ID.trim();
   const secret = env.COMPTE_AFRISOFT_CLIENT_SECRET.trim();
   if (!url || !retour || !clientId || !secret) return null;
-  return { emetteur: `${url}/oidc`, retour, clientId, secret };
+  return { url, emetteur: `${url}/oidc`, retour, clientId, secret };
 }
 type Reglages = NonNullable<ReturnType<typeof reglages>>;
 
@@ -76,7 +81,7 @@ function dechiffrer(stocke: string): string {
   return Buffer.concat([d.update(brut.subarray(28)), d.final()]).toString("utf8");
 }
 
-type ReponseJetons = { id_token?: string; refresh_token?: string; error?: string };
+type ReponseJetons = { access_token?: string; id_token?: string; refresh_token?: string; error?: string };
 
 async function demanderJetons(r: Reglages, corps: Record<string, string>) {
   const rep = await fetch(`${r.emetteur}/token`, {
@@ -130,16 +135,57 @@ async function verifierIdentite(r: Reglages, idToken: string): Promise<Identite>
   };
 }
 
-/** Ce dont l'application a besoin pour ouvrir la page de connexion. */
-export function configuration(application: ApplicationReserva) {
+/** Comptes Google et Apple rattachés au Compte AfriSoft : ils servent à retrouver les anciens comptes RESERVA. */
+type Externes = { googleId?: string; appleId?: string };
+
+/** Null si le service central ne répond pas : on ne sait alors pas si un ancien compte existe. */
+async function lireExternes(r: Reglages, jeton: string | undefined, sub: string): Promise<Externes | null> {
+  try {
+    const rep = await fetch(`${r.emetteur}/me`, {
+      headers: { Authorization: `Bearer ${jeton}` },
+      signal: AbortSignal.timeout(DELAI_HTTP_MS),
+    });
+    if (!rep.ok) return null;
+    const c = (await rep.json()) as { sub?: string; identities?: Record<string, { userId?: unknown } | undefined> };
+    if (c.sub !== sub) return null;
+    const id = (cible: string) => {
+      const v = c.identities?.[cible]?.userId;
+      return typeof v === "string" && v ? v : undefined;
+    };
+    return { googleId: id("google"), appleId: id("apple") };
+  } catch {
+    return null;
+  }
+}
+
+let etat: { url: string; luLe: number; moyens: Promise<string[] | null> } | null = null;
+
+/** Moyens de connexion ouverts sur le Compte AfriSoft, ou null s'il est en panne. Gardé 30 secondes. */
+function moyensOuverts(r: Reglages): Promise<string[] | null> {
+  if (!etat || etat.url !== r.url || Date.now() - etat.luLe > DUREE_ETAT_MS) {
+    const lire = async () => {
+      const rep = await fetch(`${r.url}/api/.well-known/sign-in-exp`, { signal: AbortSignal.timeout(DELAI_ETAT_MS) });
+      if (!rep.ok) return null;
+      const { socialConnectors = [] } = (await rep.json()) as { socialConnectors?: { target?: string }[] };
+      return ["telephone", ...["google", "apple"].filter((m) => socialConnectors.some((c) => c.target === m))];
+    };
+    etat = { url: r.url, luLe: Date.now(), moyens: lire().catch(() => null) };
+  }
+  return etat.moyens;
+}
+
+/** Ce dont l'application a besoin pour ouvrir la page de connexion. En panne : éteint, l'ancienne connexion revient. */
+export async function configuration(application: ApplicationReserva) {
   const r = reglages();
-  if (!r) return { actif: false };
+  const moyens = r && (await moyensOuverts(r));
+  if (!r || !moyens) return { actif: false };
   return {
     actif: true,
+    moyens,
     adresse: `${r.emetteur}/auth`,
     clientId: r.clientId,
     retour: `${r.retour}/${application}`,
-    scope: "openid profile phone offline_access",
+    scope: "openid profile phone identities offline_access",
   };
 }
 
@@ -175,9 +221,34 @@ function refuserSiInterdit(u: Utilisateur) {
   if (u.bloqueJusquA && u.bloqueJusquA > new Date()) throw erreur("AFRISOFT_COMPTE_BLOQUE");
 }
 
+/**
+ * Inscrit sur le compte RESERVA ce que le Compte AfriSoft a prouvé : Google, Apple, et le vrai numéro si le compte
+ * avait un numéro fictif. L'ancienne connexion (secours, anciennes versions) retrouve ainsi le même compte.
+ */
+async function completer(u: Utilisateur, telephone: string | null, externes: Externes | null): Promise<Utilisateur> {
+  const fictif =
+    (u.googleId && u.telephone === telephoneSynthetiqueGoogle(u.googleId)) ||
+    (u.appleId && u.telephone === telephoneSynthetiqueApple(u.appleId));
+  const ajouts: Prisma.UtilisateurUpdateInput[] = [];
+  if (telephone && fictif) ajouts.push({ telephone, telephoneVerifie: true });
+  if (externes?.googleId && !u.googleId) ajouts.push({ googleId: externes.googleId });
+  if (externes?.appleId && !u.appleId) ajouts.push({ appleId: externes.appleId });
+  let resultat = u;
+  for (const data of ajouts) {
+    try {
+      resultat = await prisma.utilisateur.update({ where: { id: u.id }, data });
+    } catch (e) {
+      // Déjà pris par un autre compte RESERVA : on n'y touche pas.
+      if (!(e instanceof Prisma.PrismaClientKnownRequestError && e.code === "P2002")) throw e;
+    }
+  }
+  return resultat;
+}
+
 export async function connecter(input: { code: string; codeVerifier: string; application: ApplicationReserva }) {
   const r = exigerReglages();
   let identite: Identite;
+  let externes: Externes | null;
   try {
     const rep = await demanderJetons(r, {
       grant_type: "authorization_code",
@@ -191,6 +262,7 @@ export async function connecter(input: { code: string; codeVerifier: string; app
       throw erreur("AFRISOFT_INDISPONIBLE");
     }
     identite = await verifierIdentite(r, rep.corps.id_token);
+    externes = await lireExternes(r, rep.corps.access_token, identite.sub);
     const jeton = { jetonRenouvellement: chiffrer(rep.corps.refresh_token), controleLe: new Date(), essaiLe: null };
     // Accès retiré depuis le dernier contrôle ? À noter avant de remplacer l'ancien jeton,
     // sinon les sessions d'un voleur resteraient ouvertes. retireLe n'est jamais effacé.
@@ -213,26 +285,43 @@ export async function connecter(input: { code: string; codeVerifier: string; app
   });
   if (lien?.utilisateur) {
     refuserSiInterdit(lien.utilisateur);
-    return ouvrirSession(lien.utilisateur, identite.sub);
+    return ouvrirSession(await completer(lien.utilisateur, identite.telephone, externes), identite.sub);
   }
   if (!identite.telephone) throw erreur("AFRISOFT_NUMERO_NON_VERIFIE");
+  // Sans cette réponse, on risquerait de créer un deuxième compte à la même personne.
+  if (!externes) throw erreur("AFRISOFT_INDISPONIBLE");
 
-  const existant = await prisma.utilisateur.findUnique({
-    where: { telephone: identite.telephone },
+  const { googleId, appleId } = externes;
+  const existants = await prisma.utilisateur.findMany({
+    where: {
+      OR: [
+        { telephone: identite.telephone },
+        ...(googleId ? [{ googleId }] : []),
+        ...(appleId ? [{ appleId }] : []),
+      ],
+    },
     include: { compteAfrisoft: true },
   });
+  if (existants.length > 1) throw erreur("AFRISOFT_PLUSIEURS_COMPTES");
+  const existant = existants[0];
   if (existant) {
     refuserSiInterdit(existant);
-    // Sans PIN, rien ne prouve que ce compte est bien à cette personne : les numéros sont redonnés.
-    if (existant.compteAfrisoft || !existant.pinHash) throw erreur("AFRISOFT_ASSISTANCE");
+    // Le même compte Google ou Apple prouve que ce compte est bien à cette personne. Le numéro seul ne le prouve
+    // pas (les opérateurs le redonnent) : il faut alors le PIN.
+    const prouve = Boolean((googleId && existant.googleId === googleId) || (appleId && existant.appleId === appleId));
+    if (existant.compteAfrisoft || (!prouve && !existant.pinHash)) throw erreur("AFRISOFT_ASSISTANCE");
     return {
       liaisonRequise: true as const,
-      ticket: jwt.sign({ telephone: identite.telephone }, cle("ticket"), {
-        subject: identite.sub,
-        expiresIn: DUREE_TICKET_SECONDES,
-      }),
+      pinDemande: !prouve,
+      ticket: jwt.sign(
+        { utilisateurId: existant.id, connexion: existant.telephone, telephone: identite.telephone, externes, prouve },
+        cle("ticket"),
+        { subject: identite.sub, expiresIn: DUREE_TICKET_SECONDES }
+      ),
       telephone: identite.telephone,
-      message: "Un compte RESERVA existe déjà avec ce numéro. Saisissez votre PIN RESERVA pour le lier.",
+      message: prouve
+        ? "Vous avez déjà un compte RESERVA ouvert avec Google ou Apple. Voulez-vous le relier ?"
+        : "Un compte RESERVA existe déjà avec ce numéro. Saisissez votre PIN RESERVA pour le lier.",
     };
   }
 
@@ -240,13 +329,15 @@ export async function connecter(input: { code: string; codeVerifier: string; app
     telephone: identite.telephone,
     nom: identite.nom ?? "Utilisateur AfriSoft",
     role: input.application === "pro" ? "PRESTATAIRE" : "CLIENT",
+    googleId,
+    appleId,
     compteAfrisoft: { connect: { sub: identite.sub } },
   });
   return ouvrirSession(utilisateur, identite.sub);
 }
 
-/** Lie un compte RESERVA existant : accord de la personne et PIN RESERVA, toujours les deux. */
-export async function lier(input: { ticket: string; pin: string }) {
+/** Lie un compte RESERVA existant : toujours avec l'accord de la personne, et son PIN si seul le numéro correspond. */
+export async function lier(input: { ticket: string; pin?: string }) {
   exigerReglages();
   let ticket: jwt.JwtPayload;
   try {
@@ -255,7 +346,15 @@ export async function lier(input: { ticket: string; pin: string }) {
     throw erreur("AFRISOFT_TICKET_EXPIRE");
   }
   const sub = String(ticket.sub);
-  const utilisateur = await verifierPinOuEchouer({ telephone: String(ticket.telephone), pin: input.pin });
+  let utilisateur: Utilisateur | null;
+  if (ticket.prouve === true) {
+    utilisateur = await prisma.utilisateur.findUnique({ where: { id: String(ticket.utilisateurId) } });
+  } else {
+    if (!input.pin) throw new ErreurValidation("Saisissez votre PIN RESERVA");
+    utilisateur = await verifierPinOuEchouer({ telephone: String(ticket.connexion), pin: input.pin });
+  }
+  // Le compte a changé depuis la création du ticket (supprimé, numéro repris) : recommencer.
+  if (!utilisateur || utilisateur.id !== ticket.utilisateurId) throw erreur("AFRISOFT_TICKET_EXPIRE");
   refuserSiInterdit(utilisateur);
 
   const autre = await prisma.compteAfrisoft.findUnique({ where: { utilisateurId: utilisateur.id } });
@@ -265,7 +364,7 @@ export async function lier(input: { ticket: string; pin: string }) {
     data: { utilisateurId: utilisateur.id },
   });
   if (count === 0) throw erreur("AFRISOFT_ASSISTANCE");
-  return ouvrirSession(utilisateur, sub);
+  return ouvrirSession(await completer(utilisateur, String(ticket.telephone), ticket.externes as Externes), sub);
 }
 
 async function controler(sub: string, stocke: string) {

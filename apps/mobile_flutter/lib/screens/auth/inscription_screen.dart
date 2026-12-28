@@ -22,6 +22,7 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
   String _etape = 'FORMULAIRE';
   bool _chargement = false;
   bool _telDepuisExtra = false;
+  bool _demanderNom = false;
   final _nomCtrl = TextEditingController();
   final _telephoneCtrl = TextEditingController(text: '+243');
   final _codeParrainageCtrl = TextEditingController();
@@ -41,6 +42,7 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
       final tel = extra['telephone']?.toString();
       if (tel != null && tel.isNotEmpty) _telephoneCtrl.text = tel;
       if (extra['etape'] == 'PIN') _etape = 'PIN';
+      _demanderNom = extra['demanderNom'] == true;
       _telDepuisExtra = true;
     }
   }
@@ -187,6 +189,13 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
         );
       }
       await auth.connecterStore(token, utilisateur);
+      final nom = _nomCtrl.text.trim();
+      if (_demanderNom && nom.length >= 2) {
+        // Le PIN est déjà créé : un échec ici ne doit pas bloquer, le nom se change aussi dans le profil.
+        try {
+          await auth.mettreAJourProfil(nom: nom);
+        } catch (_) {}
+      }
       if (mounted) {
         ToastWidget.show(context, 'PIN créé — bienvenue sur ${AppFlavorConfig.nomApp} !', type: 'succes');
         context.go('/accueil');
@@ -417,6 +426,10 @@ class _InscriptionScreenState extends State<InscriptionScreen> {
             style: TextStyle(fontSize: 13, color: AppCouleurs.texte, height: 1.35),
           ),
         ),
+        if (_demanderNom) ...[
+          Champ(libelle: 'Nom complet (facultatif)', controller: _nomCtrl, placeholder: 'Ex: Jean Mukendi', prefixIcon: Icons.person_outline),
+          const SizedBox(height: 12),
+        ],
         Champ(libelle: 'Code PIN (4 chiffres)', controller: _pinCtrl, obscureText: true, keyboardType: TextInputType.number, maxLength: 4, prefixIcon: Icons.lock_outline),
         const SizedBox(height: 12),
         Champ(libelle: 'Confirmer le PIN', controller: _confirmationPinCtrl, obscureText: true, keyboardType: TextInputType.number, maxLength: 4, prefixIcon: Icons.lock_outline),

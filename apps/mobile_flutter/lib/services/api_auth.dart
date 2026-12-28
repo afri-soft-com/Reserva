@@ -72,11 +72,11 @@ class ApiAuth {
     })) as Map<String, dynamic>;
   }
 
-  /// Relie un compte RESERVA existant : accord et PIN, toujours les deux.
-  static Future<Map<String, dynamic>> lierAfrisoft(String ticket, String pin) async {
+  /// Relie un compte RESERVA existant : accord, et PIN si le serveur le demande.
+  static Future<Map<String, dynamic>> lierAfrisoft(String ticket, String? pin) async {
     return (await ApiClient.request('POST', '/auth/afrisoft/lier', tentatives: 1, body: {
       'ticket': ticket,
-      'pin': pin,
+      if (pin != null) 'pin': pin,
       'accord': true,
     })) as Map<String, dynamic>;
   }

@@ -42,8 +42,9 @@ export const connexionGoogleAdmin = asyncHandler(async (req: Request, res: Respo
 
 const applicationReserva = (req: Request) => req.params.application as compteAfrisoft.ApplicationReserva;
 
-export const afrisoftConfig = (req: Request, res: Response) =>
-  envoyerSucces(res, compteAfrisoft.configuration(applicationReserva(req)));
+export const afrisoftConfig = asyncHandler(async (req: Request, res: Response) => {
+  envoyerSucces(res, await compteAfrisoft.configuration(applicationReserva(req)));
+});
 
 export const afrisoftRetour = (req: Request, res: Response) => {
   res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });

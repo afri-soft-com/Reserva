@@ -862,6 +862,8 @@ export async function creerCompteVerifie(donnees: {
   telephone: string;
   nom: string;
   role: "CLIENT" | "PRESTATAIRE";
+  googleId?: string;
+  appleId?: string;
   compteAfrisoft: { connect: { sub: string } };
 }) {
   return prisma.utilisateur.create({
