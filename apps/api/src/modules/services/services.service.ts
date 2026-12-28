@@ -1,6 +1,7 @@
 import { prisma } from "../../config/prisma";
 import { ErreurNonTrouve, ErreurValidation, ErreurInterdit, ErreurConflit } from "../../utils/erreurs";
 import { RechercheServicesInput, CreerCreneauInput, calculerOffset } from "@reserva/shared";
+import { prestatairePublic } from "../prestataires/champs-publics";
 
 interface PeriodeBloquee {
   prestataireId: string;
@@ -297,6 +298,7 @@ export async function obtenirDetailService(serviceId: string) {
 
   return {
     ...service,
+    prestataire: prestatairePublic(service.prestataire),
     creneaux: creneauxDisponibles,
     avis: avis.map(formaterAvisPublic),
     repartitionNotes: notes,

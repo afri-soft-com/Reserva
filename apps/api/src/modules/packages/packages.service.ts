@@ -2,6 +2,7 @@ import { prisma } from "../../config/prisma";
 import { ErreurNonTrouve, ErreurValidation, ErreurInterdit, ErreurConflit } from "../../utils/erreurs";
 import { genererNumeroReservation } from "@reserva/shared";
 import { CreerPackageInput, ModifierPackageInput, ReserverPackageInput } from "./packages.schema";
+import { CHAMPS_PUBLICS_PRESTATAIRE } from "../prestataires/champs-publics";
 
 /** Vérifie que l'utilisateur est un prestataire approuvé et renvoie son profil */
 async function obtenirPrestataireApprouve(utilisateurId: string) {
@@ -152,12 +153,12 @@ export async function obtenirPackagePublic(packageId: string) {
   const pack = await prisma.packageService.findUnique({
     where: { id: packageId },
     include: {
-      prestataire: true,
+      prestataire: { select: CHAMPS_PUBLICS_PRESTATAIRE },
       services: {
         include: {
           service: {
             include: {
-              prestataire: true,
+              prestataire: { select: CHAMPS_PUBLICS_PRESTATAIRE },
               creneaux: {
                 where: { debut: { gte: new Date() } },
                 orderBy: { debut: "asc" },
@@ -242,7 +243,7 @@ export async function reserverPackage(clientId: string, input: ReserverPackageIn
             devise: creneau.service.devise,
             notes: item.notes ? `[Package ${pack.nom}] ${item.notes}`.trim() : `[Package ${pack.nom}]`,
           },
-          include: { service: true, prestataire: true, creneau: true },
+          include: { service: true, prestataire: { select: CHAMPS_PUBLICS_PRESTATAIRE }, creneau: true },
         })
       );
     }

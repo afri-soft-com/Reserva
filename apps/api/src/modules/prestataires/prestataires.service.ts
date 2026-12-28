@@ -1,6 +1,7 @@
 import { prisma } from "../../config/prisma";
 import { ErreurValidation, ErreurNonTrouve, ErreurInterdit } from "../../utils/erreurs";
 import { CreerPrestataireInput, ModifierPrestataireInput, ValiderPrestataireInput, CreerServiceOffertInput, ModifierServiceOffertInput } from "./prestataires.schema";
+import { prestatairePublic } from "./champs-publics";
 import { attribuerPlanGratuit, verifierQuotaServices } from "../economie/economie.service";
 import {
   obtenirConfigExigenceKyc,
@@ -154,13 +155,13 @@ export async function listerPrestatairesProches(params: {
 
   const liste = await prisma.prestataire.findMany({
     where,
-    include: { utilisateur: { select: { nom: true, telephone: true, photoUrl: true } }, services: true },
+    include: { utilisateur: { select: { nom: true, photoUrl: true } }, services: true },
     orderBy: { noteMoyenne: "desc" },
   });
 
   const config = await obtenirConfigExigenceKyc();
-  if (!config.actif) return liste;
-  return liste.filter((p) => !estBloqueDocuments(p, config));
+  const visibles = config.actif ? liste.filter((p) => !estBloqueDocuments(p, config)) : liste;
+  return visibles.map((p) => ({ ...prestatairePublic(p), utilisateur: p.utilisateur, services: p.services }));
 }
 
 /** Vérifie que le prestataire est bien approuvé — utilisé avant toute action sensible (créer un créneau, etc.) */
