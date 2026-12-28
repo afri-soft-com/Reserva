@@ -195,6 +195,7 @@ jobs:
           npm run ci:regression
           GATEWAY_URL=http://127.0.0.1:4000/api npm run test:integration:all
           PIN_TEST_DB=1 NODE_ENV=development DATABASE_URL="$DATABASE_URL_CORE" npm run test --workspace=apps/api -- src/modules/auth/pin.db.test.ts src/modules/auth/compte-afrisoft.db.test.ts src/modules/auth/suppression-afrisoft.db.test.ts
+          PIN_TEST_DB=1 NODE_ENV=development DATABASE_URL="$DATABASE_URL_CORE" npm run test --workspace=apps/api -- src/modules/prestataires/champs-publics.db.test.ts
         env:
           GATEWAY_URL: http://127.0.0.1:4000/api
           SMOKE_ADMIN_PHONE: "+243900000001"
@@ -274,16 +275,14 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
       - run: npm ci --ignore-scripts
-      - name: Smoke prod (strict lecture+écriture — bloque stores)
+      # Lecture seule : les écritures sont testées sur la base jetable (job Régression), jamais chez les vrais clients.
+      - name: Smoke prod (lecture seule — bloque stores)
         run: npm run smoke:prod
         env:
           GATEWAY_URL: ${{ env.PROD_API_URL }}
           SMOKE_ADMIN_PHONE: ${{ secrets.SMOKE_ADMIN_PHONE }}
           SMOKE_ADMIN_PIN: ${{ secrets.SMOKE_ADMIN_PIN }}
-          SMOKE_CLIENT_PHONE: ${{ secrets.SMOKE_CLIENT_PHONE }}
-          SMOKE_PRO_PHONE: ${{ secrets.SMOKE_PRO_PHONE }}
-          SMOKE_WRITE: "1"
-          PAIEMENT_SIM_DETERMINISTE: "1"
+          SMOKE_WRITE: "0"
       - name: Hub readiness (lecture seule — bloque si secrets hub présents)
         env:
           GATEWAY_URL: ${{ env.PROD_API_URL }}

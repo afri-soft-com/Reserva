@@ -40,6 +40,10 @@ export const nouveauNom = (utilisateurId: string, ext: string) =>
 
 const envoyePar = (nom: string, utilisateurId: string) => nom.split(".")[0].endsWith(`-${marque(utilisateurId)}`);
 
+/** Tous ses fichiers, même jamais enregistrés dans un dossier ou un message */
+export const fichiersEnvoyesPar = async (utilisateurId: string) =>
+  (await fs.promises.readdir(DOSSIER_FICHIERS).catch(() => [])).filter((nom) => envoyePar(nom, utilisateurId));
+
 /** Nom du fichier si l'adresse désigne un fichier envoyé chez nous, sinon null */
 export function nomFichier(url: string | null | undefined): string | null {
   return /^(?:https?:\/\/[^/?#]+)?\/uploads\/([\w-]+\.\w+)(?:[?#].*)?$/.exec(url ?? "")?.[1] ?? null;

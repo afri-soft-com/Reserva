@@ -75,7 +75,7 @@ Parcours lecture [`scripts/lib/smoke-parcours.mjs`](../scripts/lib/smoke-parcour
 - finances + plans + simulation tarif
 - hotels + transport villes
 
-Parcours **écriture** [`scripts/lib/smoke-parcours-ecriture.mjs`](../scripts/lib/smoke-parcours-ecriture.mjs) (bloquant, `SMOKE_WRITE=1`) :
+Parcours **écriture** [`scripts/lib/smoke-parcours-ecriture.mjs`](../scripts/lib/smoke-parcours-ecriture.mjs) (`SMOKE_WRITE=1`, base jetable de la CI seulement ; la production est vérifiée en lecture seule) :
 
 1. Client crée réservation SANTE → pro accepte → paiement MPESA sim → annulation
 2. Admin KYC `INFO_MANQUANTE` sur dossier EN_REVUE

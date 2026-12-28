@@ -8,6 +8,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { app } from "../../app";
 import { env } from "../../config/env";
 import { prisma } from "../../config/prisma";
+import { nouveauNom } from "../upload/fichiers.service";
 
 const actif = process.env.PIN_TEST_DB === "1";
 const CHEMIN = "/api/auth/afrisoft/suppression";
@@ -189,13 +190,17 @@ describe.skipIf(!actif)("Suppression par le Compte AfriSoft", () => {
 
     const selfie = `selfie-${client.id}.jpg`;
     fs.mkdirSync(FICHIERS, { recursive: true });
-    for (const f of [selfie, "photo-commune.jpg"]) fs.writeFileSync(path.join(FICHIERS, f), "x");
+    const [brouillon, autrui] = [nouveauNom(pro.id, ".jpg"), nouveauNom(client.id, ".jpg")]; // envoyés, jamais enregistrés
+    for (const f of [selfie, "photo-commune.jpg", brouillon, autrui]) fs.writeFileSync(path.join(FICHIERS, f), "x");
     expect(await envoyer("supprimer")).toEqual({ statut: 200, resultat: "ok" });
     expect(await prisma.prestataire.findUnique({ where: { id: r.prestataireId }, include: { services: true } })).toMatchObject({
       statut: "SUSPENDU", nomEntreprise: "[supprimé]", pieceIdentiteNumero: null, selfieUrl: null, services: [{ actif: false }],
     });
     expect(await prisma.ecritureComptable.count({ where: { prestataireId: r.prestataireId } })).toBe(2);
     expect(fs.existsSync(path.join(FICHIERS, selfie))).toBe(false);
+    expect(fs.existsSync(path.join(FICHIERS, brouillon))).toBe(false);
+    expect(fs.existsSync(path.join(FICHIERS, autrui))).toBe(true);
+    fs.rmSync(path.join(FICHIERS, autrui));
     // La même adresse est utilisée par quelqu'un d'autre : son fichier reste.
     expect(fs.existsSync(path.join(FICHIERS, "photo-commune.jpg"))).toBe(true);
     fs.rmSync(path.join(FICHIERS, "photo-commune.jpg"));
