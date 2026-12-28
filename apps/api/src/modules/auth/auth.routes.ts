@@ -1,5 +1,6 @@
 import { Router } from "express";
 import * as authController from "./auth.controller";
+import { recevoirSuppression } from "./suppression-afrisoft.service";
 import { valider } from "../../middlewares/valider";
 import { authentifier, authentifierOptionnel } from "../../middlewares/auth";
 import { z } from "zod";
@@ -34,6 +35,7 @@ routesAuth.get("/afrisoft/config/:application", valider(schemaApplicationAfrisof
 routesAuth.get("/afrisoft/retour/:application", valider(schemaApplicationAfrisoft, "params"), authController.afrisoftRetour);
 routesAuth.post("/afrisoft", valider(schemaAuthAfrisoft), authController.connexionAfrisoft);
 routesAuth.post("/afrisoft/lier", valider(schemaLierAfrisoft), authController.lierAfrisoft);
+routesAuth.post("/afrisoft/suppression", recevoirSuppression);
 routesAuth.post(
   "/compte/supprimer",
   authentifier,

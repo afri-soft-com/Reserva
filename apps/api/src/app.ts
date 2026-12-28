@@ -45,9 +45,9 @@ app.use(
   express.json({
     limit: "2mb",
     verify: (req, _res, buf) => {
-      // Corps brut requis pour vérifier le HMAC des webhooks AfriSoft
+      // Corps brut requis pour vérifier la signature des webhooks et des suppressions AfriSoft
       const url = (req as { originalUrl?: string; url?: string }).originalUrl || req.url || "";
-      if (url.includes("/webhooks/afrisoft")) {
+      if (url.includes("/webhooks/afrisoft") || url.includes("/afrisoft/suppression")) {
         (req as { rawBody?: string }).rawBody = buf?.length ? buf.toString("utf8") : "";
       }
     },

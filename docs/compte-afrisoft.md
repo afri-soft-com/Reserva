@@ -42,7 +42,20 @@ Le serveur interroge le Compte AfriSoft (réponse gardée 30 secondes) : s'il ne
 - Le code ne sert qu'une fois : ces appels ne sont jamais renvoyés automatiquement.
 - Essai sur émulateur : `adb reverse tcp:4500 tcp:4500` et `tcp:3301 tcp:3301`, puis `--dart-define=API_URL=http://localhost:4500/api`.
 
+## Suppression
+
+La personne supprime son Compte AfriSoft depuis « Mon compte ». Le service central appelle `POST /api/auth/afrisoft/suppression`, signé avec `COMPTE_AFRISOFT_SUPPRESSION_CLE` (vide : tout est refusé). Code : `suppression-afrisoft.service.ts`, et `suppression.ts` dans hotels et booking.
+
+- **« verifier »**, tout de suite. Refus, avec la raison montrée à la personne : réservation, séjour ou billet en cours, litige ouvert, avoir ou carte cadeau non utilisés ; pour un prestataire, client en cours, argent à recevoir ou hôtel en vente ; compte administrateur.
+- **« supprimer »**, 7 jours plus tard : mêmes contrôles, puis effacement. Peut arriver plusieurs fois. Un service qui ne répond pas bloque : nouvel essai une heure après.
+- **Effacé** : nom, numéro, e-mail, Google, Apple, PIN, photo, proches, messages, commentaires, dossier d'identité du prestataire et ses fichiers.
+- **Gardé** pour la comptabilité : réservations, séjours, billets, écritures et paiements, avec le numéro qui a payé. Les notes en étoiles restent, sans nom.
+- Les points de fidélité et l'abonnement restant d'un prestataire sont perdus.
+- Le numéro redevient libre.
+- Limite : une session ouverte par PIN sur un téléphone reste valable jusqu'à 7 jours (`JWT_EXPIRATION`), sur un compte vide.
+- « Supprimer mon compte » dans l'application Reserva ne change pas : elle ne touche que Reserva.
+
 ## Reste à faire avant d'allumer
 
-- Recevoir les demandes de suppression du Compte AfriSoft (« verifier » et « supprimer »).
-- Déclarer Reserva sur le Compte AfriSoft, avec ses deux adresses de retour.
+- Déclarer Reserva sur le Compte AfriSoft, avec ses deux adresses de retour, et son adresse de suppression dans `ESPACE_APPLICATIONS`.
+- Ajouter au core `COMPTE_AFRISOFT_SUPPRESSION_CLE` (même clé), `HOTELS_URL` et `BOOKING_URL`. `SERVICE_SECRET` doit être le même dans les trois services.

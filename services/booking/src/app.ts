@@ -6,6 +6,7 @@ import { gestionnaireErreurs } from "@reserva/service-kit";
 import { env } from "./config/env";
 import { prisma } from "./config/prisma";
 import { routesBooking } from "./modules/booking.routes";
+import { supprimerClient } from "./modules/suppression";
 
 export const app = express();
 
@@ -23,5 +24,6 @@ app.get("/api/sante", async (_req, res) => {
   }
 });
 
+app.post("/interne/clients/suppression", supprimerClient);
 app.use("/api/checkout", routesBooking);
 app.use(gestionnaireErreurs);
