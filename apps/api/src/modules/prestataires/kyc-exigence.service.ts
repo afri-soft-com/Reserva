@@ -1,5 +1,6 @@
 import { prisma } from "../../config/prisma";
 import { ErreurValidation } from "../../utils/erreurs";
+import { piecesPerdues } from "../upload/fichiers.service";
 
 export const CLE_KYC_EXIGENCE = "KYC_EXIGENCE_JSON";
 
@@ -255,6 +256,10 @@ export async function statutExigencePourPrestataire(prestataireId: string) {
     joursRestants,
     bloque,
     ...analyse,
+    // Dossier validé mais fichiers perdus : l'accueil de l'application invite à les renvoyer, sans rien bloquer.
+    ...(p.kycStatut === "VALIDE" && piecesPerdues(p).length > 0
+      ? { exigenceActive: true, conforme: false, manquantsLibelles: ["Pièces à renvoyer"] }
+      : {}),
     documentsDisponibles: DOCUMENTS_KYC_DISPO,
   };
 }

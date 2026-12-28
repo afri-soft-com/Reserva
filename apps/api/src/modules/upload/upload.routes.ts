@@ -5,18 +5,18 @@ import fs from "fs";
 import { authentifier } from "../../middlewares/auth";
 import { envoyerSucces } from "../../utils/reponse";
 import { ErreurValidation } from "../../utils/erreurs";
+import { DOSSIER_FICHIERS, nouveauNom } from "./fichiers.service";
 
-const dossierUploads = path.join(__dirname, "../../../uploads");
-fs.mkdirSync(dossierUploads, { recursive: true });
+fs.mkdirSync(DOSSIER_FICHIERS, { recursive: true });
 
 const storage = multer.diskStorage({
   destination: (_req, _file, cb) => {
-    fs.mkdirSync(dossierUploads, { recursive: true });
-    cb(null, dossierUploads);
+    fs.mkdirSync(DOSSIER_FICHIERS, { recursive: true });
+    cb(null, DOSSIER_FICHIERS);
   },
-  filename: (_req, file, cb) => {
-    const ext = path.extname(file.originalname) || guessExt(file.mimetype) || ".jpg";
-    cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname);
+    cb(null, nouveauNom(req.utilisateur!.utilisateurId, /^\.\w+$/.test(ext) ? ext : guessExt(file.mimetype)));
   },
 });
 

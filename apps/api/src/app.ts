@@ -2,7 +2,6 @@ import express, { Request, Response } from "express";
 import cors from "cors";
 import helmet from "helmet";
 import morgan from "morgan";
-import path from "path";
 import swaggerUi from "swagger-ui-express";
 import { env } from "./config/env";
 import { swaggerSpec } from "./config/swagger";
@@ -13,6 +12,7 @@ import { prisma } from "./config/prisma";
 import { authentifier } from "./middlewares/auth";
 import { installerLimites } from "./middlewares/limites";
 import { sessionAutorisee } from "./modules/auth/compte-afrisoft.service";
+import { servirFichier } from "./modules/upload/fichiers.service";
 
 export const app = express();
 
@@ -100,7 +100,7 @@ app.get("/api-docs.json", (_req: Request, res: Response) => {
 });
 app.use("/api-docs", swaggerUi.serve, swaggerUi.setup(swaggerSpec, { explorer: true }));
 
-app.use("/uploads", express.static(path.join(__dirname, "../uploads")));
+app.get("/uploads/:nom", servirFichier);
 
 app.use("/api", routesApi);
 
