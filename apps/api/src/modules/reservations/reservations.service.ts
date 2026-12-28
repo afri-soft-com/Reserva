@@ -14,6 +14,7 @@ import { creerAvoir } from "../avoirs/avoirs.service";
 import { promouvoirCreneau } from "../attentes/attentes.service";
 import { notifierAlertesService } from "../alertes/alertes.service";
 import { calculerPourReservation, enregistrerRemboursement } from "../economie/economie.service";
+import { CHAMPS_PUBLICS_PRESTATAIRE } from "../prestataires/champs-publics";
 
 interface PeriodeBloqueeApi {
   serviceId: string | null;
@@ -141,7 +142,7 @@ export async function creerReservation(clientId: string, input: CreerReservation
       },
       include: {
         service: true,
-        prestataire: true,
+        prestataire: { select: CHAMPS_PUBLICS_PRESTATAIRE },
         creneau: true,
         client: { select: { nom: true } },
       },
@@ -236,7 +237,7 @@ export async function modifierReservation(utilisateurId: string, input: { reserv
     return tx.reservation.update({
       where: { id: input.reservationId },
       data: { creneauId: input.nouveauCreneauId, statut: "EN_ATTENTE" },
-      include: { service: true, prestataire: true, creneau: true, client: true },
+      include: { service: true, prestataire: { select: CHAMPS_PUBLICS_PRESTATAIRE }, creneau: true, client: true },
     });
   });
 
@@ -456,7 +457,7 @@ export async function annulerReservation(utilisateurId: string, input: AnnulerRe
 export async function listerMesReservations(clientId: string, statut?: string) {
   return prisma.reservation.findMany({
     where: { clientId, ...(statut ? { statut: statut as any } : {}) },
-    include: { prestataire: true, service: true, creneau: true, avis: true },
+    include: { prestataire: { select: CHAMPS_PUBLICS_PRESTATAIRE }, service: true, creneau: true, avis: true },
     orderBy: { creneau: { debut: "desc" } },
   });
 }
@@ -466,7 +467,7 @@ export async function obtenirDetailReservation(utilisateurId: string, reservatio
   const reservation = await prisma.reservation.findUnique({
     where: { id: reservationId },
     include: {
-      prestataire: { include: { utilisateur: { select: { id: true } } } },
+      prestataire: { select: { ...CHAMPS_PUBLICS_PRESTATAIRE, utilisateur: { select: { id: true } } } },
       service: true,
       creneau: true,
       transactions: true,
@@ -702,7 +703,7 @@ export async function creerReservationsRecurrentes(
             notes: input.notes ? `[Récurrent] ${input.notes}`.trim() : "[Récurrent]",
             acomptePourcent: input.acomptePourcent ?? 0,
           },
-          include: { service: true, prestataire: true, creneau: true },
+          include: { service: true, prestataire: { select: CHAMPS_PUBLICS_PRESTATAIRE }, creneau: true },
         })
       );
     }
